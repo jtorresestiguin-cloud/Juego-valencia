@@ -218,15 +218,20 @@ function buildWorld(scene, onProgress) {
 
   // ---- Monumentos propios: zonas donde se quitan los edificios de OSM ----
   const L = {
-    micalet: ll(39.47538, -0.37528), serranos: ll(39.47925, -0.37585), toros: ll(39.46638, -0.37527), mercat: ll(39.47365, -0.37900),
-    ajuntament: ll(39.46985, -0.37645), hemisferic: ll(39.45575, -0.35310), palau: ll(39.45880, -0.35570), museu: ll(39.45465, -0.35030),
-    gulliver: ll(39.46247, -0.36115), reina: ll(39.47440, -0.37580), santaCatalina: ll(39.47480, -0.37660), virgen: ll(39.47618, -0.37520),
+    micalet: ll(39.47532, -0.37562), serranos: ll(39.47924, -0.37603), toros: ll(39.46645, -0.37570), mercat: ll(39.47365, -0.37900),
+    ajuntament: ll(39.46985, -0.37645), hemisferic: ll(39.45667, -0.35388), palau: ll(39.45808, -0.35592), museu: ll(39.45558, -0.35185),
+    gulliver: ll(39.46256, -0.35941), reina: ll(39.47440, -0.37580), santaCatalina: ll(39.47480, -0.37660), virgen: ll(39.47618, -0.37520),
     beachN: ll(39.48000, -0.32350), beachS: ll(39.46700, -0.32330), chiringuito: ll(39.47450, -0.32400), orxBeach: ll(39.47740, -0.32520),
   };
   POI.L = L;
+  { // centrar la Plaça de Bous sobre la huella real de OSM (el edificio grande y redondo más cercano)
+    let best = null, ba = 0;
+    for (const b of D.b) { const r = dm(b, 2), n = r.length / 2; if (n < 12) continue; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += r[i * 2]; cz += r[i * 2 + 1]; } cx /= n; cz /= n; if (dist2(cx, cz, L.toros.x, L.toros.z) > 90 * 90) continue; const a = Math.abs(signedArea(r)); if (a > ba && a > 1200) { ba = a; best = { x: cx, z: cz, r: Math.sqrt(a / Math.PI) }; } }
+    if (best) { L.toros = { x: best.x, z: best.z }; L.torosR = best.r; }
+  }
   const ARTS_ANG = Math.atan2(-(L.museu.z - L.palau.z), L.museu.x - L.palau.x); // rotación del eje de la Ciutat de les Arts
   const excl = [
-    { c: L.toros, r: 30 }, { c: L.serranos, r: 20 }, { c: L.micalet, r: 6 },
+    { c: L.toros, r: (L.torosR || 26) + 6 }, { c: L.serranos, r: 20 }, { c: L.micalet, r: 6 },
     { c: L.hemisferic, r: 70 }, { c: L.palau, r: 95 }, { c: L.museu, r: 115 }, { c: L.gulliver, r: 45 },
   ];
   const excluded = (x, z) => excl.some(e => dist2(x, z, e.c.x, e.c.z) < e.r * e.r);
@@ -337,7 +342,7 @@ function buildWorld(scene, onProgress) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 10, 0, TAU, 0, Math.PI / 2), MAT.blueTile); dome.position.set(L.virgen.x, vh + 3, L.virgen.z); dome.castShadow = true; root.add(dome);
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 3.2, 12), MAT.stone); drum.position.set(L.virgen.x, vh + 1.5, L.virgen.z); root.add(drum);
   buildSerranos(root, inst, L.serranos, label);
-  buildToros(root, L.toros, label);
+  buildToros(root, L.toros, label, L.torosR);
   if (world.mercat) {
     const m = world.mercat, d = new THREE.Mesh(new THREE.SphereGeometry(10, 22, 12, 0, TAU, 0, Math.PI / 2), MAT.blueTile); d.position.set(m.x, m.h, m.z); d.castShadow = true; root.add(d);
     const lan = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 4, 8), MAT.white); lan.position.set(m.x, m.h + 11.5, m.z); root.add(lan);
@@ -445,21 +450,11 @@ function buildSea(world, root) {
     if (chain.length > best.length) best = chain;
   }
   const n = best.length / 2; if (n < 2) return;
-  // tierra a la izquierda => el mar queda a la derecha del recorrido
-  const sx = best[0], sz = best[1], ex = best[best.length - 2], ez = best[best.length - 1];
-  const far = 4000;
+  // la costa va de sur a norte con la tierra a la izquierda (oeste): el mar queda al este
+  if (best[best.length - 1] > best[1]) { const r = []; for (let i = best.length - 2; i >= 0; i -= 2) r.push(best[i], best[i + 1]); best = r; }
+  const sx = best[0], sz = best[1], ex = best[best.length - 2], ez = best[best.length - 1], far = 6000;
   const poly = best.slice();
-  // extender extremos hacia fuera y cerrar por el lado del mar
-  const dirE = Math.atan2(ex - best[best.length - 4], ez - best[best.length - 3]);
-  poly.push(ex + Math.sin(dirE) * far, ez + Math.cos(dirE) * far);
-  const dirS = Math.atan2(best[2] - sx, best[3] - sz);
-  const sx2 = sx - Math.sin(dirS) * far, sz2 = sz - Math.cos(dirS) * far;
-  // esquina del lado del mar (derecha del recorrido medio)
-  const mdx = ex - sx, mdz = ez - sz, ml = Math.hypot(mdx, mdz) || 1;
-  const rx = -mdz / ml, rz = mdx / ml;
-  poly.push(poly[poly.length - 2] + rx * far, poly[poly.length - 1] + rz * far);
-  poly.push(sx2 + rx * far, sz2 + rz * far);
-  poly.push(sx2, sz2);
+  poly.push(ex, ez - far, Math.max(ex, sx) + far, ez - far, Math.max(ex, sx) + far, sz + far, sx, sz + far);
   world.seaPoly = poly; const b = makeBuf(); flatPoly(b, poly, 0.06, new THREE.Color('#1e8fc6'));
   const sea = new THREE.Mesh(bufToGeo(b), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
   sea.receiveShadow = true; root.add(sea); world.sea = sea;
@@ -504,18 +499,18 @@ function buildSerranos(root, inst, p, label) {
   for (const s of [-1, 1]) { const v = new THREE.Vector3(s * 12, 0, 0).applyMatrix4(g.matrixWorld); addCircleCol(v.x, v.z, 7.5); }
   label('Torres de Serrans', p.x, 42, p.z, 'rgba(142,68,173,0.9)');
 }
-function buildToros(root, p, label) {
+function buildToros(root, p, label, realR) {
   const tex = canvasTex(512, 128, (ctx) => {
     ctx.fillStyle = '#b8603e'; ctx.fillRect(0, 0, 512, 128);
     for (let r = 0; r < 3; r++) for (let k = 0; k < 16; k++) { const x = k * 32 + 8, y = 10 + r * 40; ctx.fillStyle = '#f2e6cf'; ctx.fillRect(x - 2, y - 2, 20, 30); ctx.fillStyle = '#5a2a1a'; ctx.fillRect(x, y + 6, 16, 22); ctx.beginPath(); ctx.arc(x + 8, y + 6, 8, Math.PI, 0); ctx.fill(); }
   }, true);
   tex.repeat.set(6, 1);
-  const R = 26;
+  const R = clamp(realR || 26, 20, 40);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 17, 48, 1, true), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
   ring.position.set(p.x, 8.5, p.z); ring.castShadow = true; root.add(ring);
-  const top = new THREE.Mesh(new THREE.RingGeometry(18, R + 0.3, 48), MAT.roof); top.rotation.x = -Math.PI / 2; top.position.set(p.x, 17, p.z); root.add(top);
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(17, 32), MAT.sand); sand.rotation.x = -Math.PI / 2; sand.position.set(p.x, 0.25, p.z); root.add(sand);
-  const stands = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.3, 17, 15, 48, 1, true), new THREE.MeshLambertMaterial({ color: '#c9b79c', side: THREE.BackSide })); stands.position.set(p.x, 8.5, p.z); root.add(stands);
+  const top = new THREE.Mesh(new THREE.RingGeometry(R * 0.68, R + 0.3, 48), MAT.roof); top.rotation.x = -Math.PI / 2; top.position.set(p.x, 17, p.z); root.add(top);
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(R * 0.65, 32), MAT.sand); sand.rotation.x = -Math.PI / 2; sand.position.set(p.x, 0.25, p.z); root.add(sand);
+  const stands = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.3, R * 0.65, 15, 48, 1, true), new THREE.MeshLambertMaterial({ color: '#c9b79c', side: THREE.BackSide })); stands.position.set(p.x, 8.5, p.z); root.add(stands);
   addCircleCol(p.x, p.z, R + 0.3);
   label('Plaça de Bous', p.x, 24, p.z, 'rgba(142,68,173,0.9)');
 }

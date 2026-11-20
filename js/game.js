@@ -1000,6 +1000,7 @@
     updateSky(); updateWorldAnim(dt);
     fx.update(dt); smoke.update(dt);
     updateCamera(dt);
+    if (window.__dbgCam) { const d = window.__dbgCam; camera.position.set(d[0], d[1], d[2]); camera.lookAt(d[3], d[4], d[5]); updateChunks(); }
     Bubbles.update(dt, camera);
     updateHUD(dt); drawMinimap();
     if (S.bigT > 0) { S.bigT -= dt; if (S.bigT <= 0) $('bigmsg').style.opacity = 0; }
@@ -1022,6 +1023,7 @@
   window.addEventListener('load', () => setTimeout(() => {
     try { init(); } catch (e) { console.error(e); $('loading').textContent = 'Error al cargar: ' + e.message; }
   }, 50));
+  window.__poi = POI;
   window.__setCam = (y, p) => { cam.yaw = y; cam.pitch = p; cam.lastMouse = performance.now() + 1e6; };
   window.__game = { get player() { return player; }, get S() { return S; }, get cars() { return cars; }, get peds() { return peds; }, setTime: (h) => { gameTime = h; }, get camera() { return camera; }, get renderer() { return renderer; } };
 })();
