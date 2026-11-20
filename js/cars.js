@@ -101,7 +101,7 @@ class Car {
     return [{ x: this.x + fx * o, z: this.z + fz * o, r: this.r }, { x: this.x - fx * o, z: this.z - fz * o, r: this.r }];
   }
   sync() {
-    this.y = lerp(this.y, groundY(this.x, this.z), 0.3);
+    this.y = 0;
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.y = this.heading;
     this.body.rotation.z = lerp(this.body.rotation.z, -this.steer * Math.min(1, Math.abs(this.speed) / 20) * 0.06, 0.2);
@@ -116,40 +116,40 @@ class Car {
     }
     return hit;
   }
-
-  // ---- IA de tráfico por la cuadrícula de calles ----
-  initRoute() {
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    // elegir la dirección del eje más cercana al rumbo actual
-    let best = null, bd = 9;
-    for (const d of dirs) { const h = Math.atan2(d[0], d[1]), a = Math.abs(angDiff(this.heading, h)); if (a < bd) { bd = a; best = d; } }
-    this.dx = best[0]; this.dz = best[1];
-    // siguiente intersección hacia delante
-    if (this.dx) { this.ni = this.dx > 0 ? Math.floor(this.x / CELL + 0.2) + 1 : Math.ceil(this.x / CELL - 0.2) - 1; this.nj = Math.round(this.z / CELL); }
-    else { this.nj = this.dz > 0 ? Math.floor(this.z / CELL + 0.2) + 1 : Math.ceil(this.z / CELL - 0.2) - 1; this.ni = Math.round(this.x / CELL); }
-    this.ni = clamp(this.ni, -N, N); this.nj = clamp(this.nj, -N, N);
+  // Mover con subpasos para no atravesar paredes a gran velocidad
+  moveWithCollision(dist) {
+    const steps = Math.max(1, Math.ceil(Math.abs(dist) / 0.6)); let hit = false;
+    for (let k = 0; k < steps; k++) { this.x += this.fx * dist / steps; this.z += this.fz * dist / steps; if (this.collideWorld()) { hit = true; break; } }
+    return hit;
   }
-  laneTarget() { const rx = -this.dz, rz = this.dx; return { x: this.ni * CELL + rx * LANE, z: this.nj * CELL + rz * LANE }; }
-  chooseTurn(towards) {
-    const opts = [[this.dx, this.dz], [-this.dz, this.dx], [this.dz, -this.dx]]
-      .filter(d => Math.abs(this.ni + d[0]) <= N && Math.abs(this.nj + d[1]) <= N);
-    let d;
-    if (!opts.length) d = [-this.dx, -this.dz];
-    else if (towards) { // policía: ir hacia el objetivo
-      let bs = 1e9;
-      for (const o of opts) { const s = Math.hypot((this.ni + o[0]) * CELL - towards.x, (this.nj + o[1]) * CELL - towards.z) + Math.random() * 5; if (s < bs) { bs = s; d = o; } }
-    } else d = Math.random() < 0.55 && opts[0][0] === this.dx && opts[0][1] === this.dz ? opts[0] : pick(opts);
-    this.dx = d[0]; this.dz = d[1]; this.ni += d[0]; this.nj += d[1];
+
+  // ---- IA de tráfico por el grafo real de calles ----
+  setRoute(graph, e, dir, t) {
+    this.route = new RouteFollower(graph);
+    const p = this.route.place(e, dir, t); this.x = p.x; this.z = p.z; this.heading = p.h;
+  }
+  initRoute(graph) { // engancharse a la calle más cercana
+    graph = graph || (this.route && this.route.g); if (!graph) return;
+    let best = null, bd = 1e18;
+    for (const e of graph.edgesNear(this.x, this.z, 0, 150)) for (let i = 0; i < e.pts.length; i += 2) { const d = dist2(e.pts[i], e.pts[i + 1], this.x, this.z); if (d < bd) { bd = d; best = { e, i: i / 2 }; } }
+    if (!best) return;
+    const e = best.e, n = edgeN(e);
+    let dir = e.ow === -1 ? -1 : e.ow === 1 ? 1 : 0;
+    if (!dir) { const a = edgePt(e, 1, Math.max(0, best.i - 1)), b = edgePt(e, 1, Math.min(n - 1, best.i + 1)); dir = Math.abs(angDiff(this.heading, Math.atan2(b[0] - a[0], b[1] - a[1]))) < Math.PI / 2 ? 1 : -1; }
+    this.route = this.route || new RouteFollower(graph); this.route.g = graph;
+    this.route.e = e; this.route.dir = dir;
+    const iDir = dir > 0 ? best.i : n - 1 - best.i;
+    this.route.i = Math.min(n - 1, Math.max(1, iDir + 1));
   }
   driveAI(dt, cruise, towards) {
-    if (this.ni === undefined) this.initRoute();
-    let t = this.laneTarget();
-    if (dist2(this.x, this.z, t.x, t.z) < 30) { this.chooseTurn(towards); t = this.laneTarget(); }
+    if (!this.route || !this.route.e) return;
+    let t = this.route.target();
+    if (dist2(this.x, this.z, t.x, t.z) < (t.last ? 16 : 9)) { this.route.advance(towards); t = this.route.target(); }
     const want = Math.atan2(t.x - this.x, t.z - this.z);
     const diff = angDiff(this.heading, want);
-    const turn = clamp(diff, -2.2 * dt, 2.2 * dt);
-    this.heading += turn; this.steer = clamp(diff * 2, -1, 1);
-    const targetSpeed = cruise * (Math.abs(diff) > 0.5 ? 0.45 : 1) * (this.blockFactor === undefined ? 1 : this.blockFactor);
+    this.heading += clamp(diff, -2.4 * dt, 2.4 * dt); this.steer = clamp(diff * 2, -1, 1);
+    const cls = this.route.e.cls, lim = [22, 17, 15, 13, 11, 6, 6][cls] || 10;
+    const targetSpeed = Math.min(cruise, lim * (cruise > 20 ? 1.8 : 1)) * (Math.abs(diff) > 0.5 ? 0.45 : 1) * (this.blockFactor === undefined ? 1 : this.blockFactor);
     this.speed = lerp(this.speed, targetSpeed, Math.min(1, dt * (targetSpeed < this.speed ? 4 : 1.2)));
     this.x += this.fx * this.speed * dt; this.z += this.fz * this.speed * dt;
   }
@@ -163,8 +163,7 @@ class Car {
       const ts = d < 9 ? 0 : Math.min(maxSpeed, d * 1.2) * (Math.abs(diff) > 1.2 ? 0.4 : 1);
       this.speed = lerp(this.speed, ts, Math.min(1, dt * (ts < this.speed ? 3 : 1.5)));
     }
-    this.x += this.fx * this.speed * dt; this.z += this.fz * this.speed * dt;
-    if (this.collideWorld()) { this.stuck += dt; this.speed *= 0.5; } else this.stuck = Math.max(0, this.stuck - dt);
+    if (this.moveWithCollision(this.speed * dt)) { this.stuck += dt; this.speed *= 0.5; } else this.stuck = Math.max(0, this.stuck - dt);
     if (this.stuck > 1.0 && !(this.reverseT > 0)) { this.reverseT = 1.2; this.stuck = 0; }
   }
   remove(scene) { scene.remove(this.mesh); this.dead = true; }

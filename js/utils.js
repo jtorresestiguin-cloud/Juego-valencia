@@ -89,8 +89,8 @@ function makeLabel(text, bg = 'rgba(20,30,60,0.85)', fg = '#fff', scale = 1) {
 // Agrupa objetos repetidos en InstancedMesh
 class Instancer {
   constructor() { this.map = new Map(); }
-  add(geo, mat, matrix, color, cast = true) {
-    const k = geo.uuid + '|' + mat.uuid;
+  add(geo, mat, matrix, color, cast = true, group = '') {
+    const k = geo.uuid + '|' + mat.uuid + '|' + group;
     let e = this.map.get(k);
     if (!e) { e = { geo, mat, list: [], colors: [], cast }; this.map.set(k, e); }
     e.list.push(matrix); e.colors.push(color ? new THREE.Color(color) : null);

@@ -99,86 +99,57 @@ function animatePerson(p, dt, speed, mode) {
   }
 }
 
-// ---------- Peatones con IA ----------
+// ---------- Peatones con IA (caminan por las aceras reales) ----------
 class Ped {
-  constructor(scene, i, j) {
+  constructor(scene, graph, x, z) {
     this.p = createPerson(); scene.add(this.p.root);
-    this.bi = i; this.bj = j; this.c = randi(0, 3); this.dir = Math.random() < 0.5 ? 1 : -1;
-    const s = this.corner(i, j, this.c); this.x = s.x + rand(-3, 3) * (this.c % 2); this.z = s.z;
-    this.y = 0.3; this.vy = 0; this.vx = 0; this.vz = 0; this.heading = 0;
+    this.g = graph; this.f = new RouteFollower(graph); this.f.sideSign = Math.random() < 0.5 ? 1 : -1;
+    this.x = x || 0; this.z = z || 0; this.y = 0; this.vy = 0; this.vx = 0; this.vz = 0; this.heading = 0;
     this.speed = rand(1.1, 1.7); this.state = 'walk'; this.timer = 0; this.mode = null;
-    this.pickNext();
+    if (x === undefined) this.state = 'idle';
   }
-  corner(i, j, c) {
-    const cx = blockCenter(i), cz = blockCenter(j), s = 21.2;
-    return { x: cx + [-1, 1, 1, -1][c] * s, z: cz + [-1, -1, 1, 1][c] * s };
-  }
-  pickNext() {
-    const sx = [-1, 1, 1, -1][this.c], sz = [-1, -1, 1, 1][this.c];
-    if (Math.random() < 0.3) { // cruzar la calle
-      const opts = [];
-      if (inCity(this.bi + sx, this.bj)) opts.push([this.bi + sx, this.bj, -sx, sz]);
-      if (inCity(this.bi, this.bj + sz)) opts.push([this.bi, this.bj + sz, sx, -sz]);
-      if (opts.length) {
-        const o = pick(opts); this.bi = o[0]; this.bj = o[1];
-        this.c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].findIndex(v => v[0] === o[2] && v[1] === o[3]);
-        this.target = this.corner(this.bi, this.bj, this.c); return;
-      }
-    }
-    if (Math.random() < 0.08) { this.state = 'idle'; this.timer = rand(2, 5); }
-    this.c = (this.c + this.dir + 4) % 4;
-    this.target = this.corner(this.bi, this.bj, this.c);
-  }
+  placeOn(e) { const dir = e.ow === -1 ? -1 : (Math.random() < 0.5 ? 1 : -1); const p = this.f.place(e, dir, Math.random()); this.x = p.x; this.z = p.z; this.heading = p.h; this.state = 'walk'; this.mode = null; this.p.root.visible = true; }
+  // si se alejó de la ruta (huir, salir volando...), engancharse a la acera más cercana
+  relocate() { const e = this.g.randomEdgeNear(this.x, this.z, 0, 60); if (e) { const sx = this.x, sz = this.z; this.placeOn(e); this.x = sx; this.z = sz; } }
   knock(vx, vz, power) {
     if (this.state === 'ko' || this.state === 'fly') return false;
     this.state = 'fly'; this.vx = vx; this.vz = vz; this.vy = 5 + power * 0.25; this.spin = rand(-8, 8); this.timer = 0;
     return true;
   }
-  flee(fromX, fromZ) {
-    if (this.state === 'fly' || this.state === 'ko') return;
-    this.state = 'flee'; this.timer = 5; this.fx = fromX; this.fz = fromZ;
-  }
+  flee(fromX, fromZ) { if (this.state === 'fly' || this.state === 'ko') return; this.state = 'flee'; this.timer = 5; this.fx = fromX; this.fz = fromZ; }
   update(dt, player) {
-    const p = this.p;
-    let speed = 0;
+    const p = this.p; let speed = 0;
     if (this.state === 'fly') {
-      this.vy -= 22 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
-      this.vx *= 0.99; this.vz *= 0.99;
+      this.vy -= 22 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.vx *= 0.99; this.vz *= 0.99;
       p.body.rotation.x += this.spin * dt; p.body.rotation.z += this.spin * 0.5 * dt;
       const pp = { x: this.x, z: this.z }; if (resolveCircle(pp, 0.4)) { this.vx *= -0.3; this.vz *= -0.3; } this.x = pp.x; this.z = pp.z;
-      const g = groundY(this.x, this.z);
-      if (this.y <= g && this.vy < 0) { this.y = g; this.state = 'ko'; this.timer = 3; p.body.rotation.set(-Math.PI / 2, 0, 0); p.body.position.y = 0.25; }
+      if (this.y <= 0 && this.vy < 0) { this.y = 0; this.state = 'ko'; this.timer = 3; p.body.rotation.set(-Math.PI / 2, 0, 0); p.body.position.y = 0.25; }
     } else if (this.state === 'ko') {
       this.timer -= dt;
-      if (this.timer <= 0) { this.state = 'walk'; p.body.rotation.set(0, 0, 0); p.body.position.y = 0; Bubbles.say(this, pick(['¡Ay, mare!', '¡Conductor loco!', '¡Ojo!', '¡Ostres!']), 2.5); this.speed = rand(1.1, 1.7); }
+      if (this.timer <= 0) { this.state = 'walk'; p.body.rotation.set(0, 0, 0); p.body.position.y = 0; Bubbles.say(this, pick(['¡Ay, mare!', '¡Conductor loco!', '¡Ojo!', '¡Ostres!']), 2.5); this.relocate(); }
     } else if (this.state === 'idle' || this.state === 'social') {
       this.timer -= dt;
       if (this.state === 'social' && player) this.heading = lerpAngle(this.heading, Math.atan2(player.x - this.x, player.z - this.z), dt * 6);
-      if (this.timer <= 0) { this.state = 'walk'; this.mode = null; }
+      if (this.timer <= 0 && this.f.e) { this.state = 'walk'; this.mode = null; }
     } else if (this.state === 'flee') {
       this.timer -= dt;
-      const dx = this.x - this.fx, dz = this.z - this.fz, d = Math.hypot(dx, dz) || 1;
-      speed = 5.5; const h = Math.atan2(dx / d, dz / d); this.heading = lerpAngle(this.heading, h, dt * 8);
+      const dx = this.x - this.fx, dz = this.z - this.fz;
+      speed = 5.5; this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 8);
       this.x += Math.sin(this.heading) * speed * dt; this.z += Math.cos(this.heading) * speed * dt;
       const pp = { x: this.x, z: this.z }; resolveCircle(pp, 0.4); this.x = pp.x; this.z = pp.z;
       if (this.timer <= 0) { this.state = 'walk'; this.relocate(); }
-    } else { // walk
-      const dx = this.target.x - this.x, dz = this.target.z - this.z, d = Math.hypot(dx, dz);
-      if (d < 0.6) this.pickNext();
-      else {
-        speed = this.speed * (this.blocked ? 0 : 1);
-        this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 6);
-        this.x += dx / d * speed * dt; this.z += dz / d * speed * dt;
-      }
+    } else if (this.f.e) { // caminar
+      let t = this.f.target();
+      let dx = t.x - this.x, dz = t.z - this.z, d = Math.hypot(dx, dz);
+      if (d < 0.8) { this.f.advance(); if (Math.random() < 0.01) { this.state = 'idle'; this.timer = rand(2, 5); this.mode = Math.random() < 0.5 ? 'talk' : null; } t = this.f.target(); dx = t.x - this.x; dz = t.z - this.z; d = Math.hypot(dx, dz) || 1; }
+      speed = this.speed;
+      this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 6);
+      this.x += dx / d * speed * dt; this.z += dz / d * speed * dt;
     }
-    if (this.state !== 'fly' && this.state !== 'ko') this.y = lerp(this.y, groundY(this.x, this.z), Math.min(1, dt * 12));
+    if (this.state !== 'fly' && this.state !== 'ko') this.y = 0;
     p.root.position.set(this.x, this.y, this.z);
     p.root.rotation.y = this.heading;
     if (p.root.visible) animatePerson(p, dt, speed, this.state === 'ko' || this.state === 'fly' ? 'ko' : this.mode);
-  }
-  relocate() { // vuelve a la acera más cercana
-    this.bi = clamp(Math.floor(this.x / CELL), -N, N - 1); this.bj = clamp(Math.floor(this.z / CELL), -N, N - 1);
-    this.c = randi(0, 3); this.target = this.corner(this.bi, this.bj, this.c);
   }
   get pos() { return { x: this.x, y: this.y + 2.2, z: this.z }; }
 }
