@@ -74,10 +74,10 @@
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     scene = new THREE.Scene();
-    scene.background = new THREE.Color('#87c8f0'); scene.fog = new THREE.Fog('#cfdbe6', 320, 1900);
+    scene.background = new THREE.Color('#87c8f0'); scene.fog = new THREE.Fog('#cfdbe6', 450, 2400);
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 6000);
     hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6250, 0.9); scene.add(hemi);
-    sky = makeSky(); scene.add(sky);
+    initSky(scene, renderer);
     sun = new THREE.DirectionalLight('#fff3df', 2.4); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 900 });
@@ -124,6 +124,9 @@
     markers.dest = makeMarker('#2ecc71', 0, 0); markers.dest.visible = false;
 
     buildMinimap();
+    const qp = new URLSearchParams(location.search).get('q');
+    GFX.quality = ['alta', 'media', 'baja'].includes(qp) ? qp : /Mobi|Android/i.test(navigator.userAgent) ? 'baja' : 'alta';
+    initPost(renderer, scene, camera);
     for (const m of REAL.mosaics) m.center(POI.spawn.x, POI.spawn.z);
     bindInput();
     window.addEventListener('resize', onResize);
@@ -136,7 +139,7 @@
     const p = createPerson({ shirt: '#2e86de', pants: '#8e5a2b', hair: '#5a3a1e', skin: '#f3caa4', female: false, hairStyle: 0, scale: 1 });
     const S_ = 34, yaw = Math.PI / 2 + g.ang, dx = Math.sin(yaw), dz = Math.cos(yaw);
     p.root.scale.setScalar(S_); p.root.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
-    p.root.position.set(g.x + dx * 35, 6, g.z + dz * 35);
+    p.root.position.set(g.x + dx * 35, 4.6, g.z + dz * 35);
     p.lArm.rotation.z = 1.1; p.rArm.rotation.z = -1.1; p.lLeg.rotation.z = 0.15; p.rLeg.rotation.z = -0.15; p.head.rotation.y = 0.3;
     scene.add(p.root);
     for (let s = 2; s <= 68; s += 6) addCircleCol(g.x + dx * (35 - s), g.z + dz * (35 - s), s > 50 ? 9 : 7);
@@ -146,7 +149,7 @@
 
   function rebuildPlayer() {
     if (player.person) scene.remove(player.person.root);
-    player.person = createPerson(Object.assign({ scale: 0.95, glasses: false }, playerLook));
+    player.person = createPerson(Object.assign({ scale: 1.0, glasses: false }, playerLook));
     scene.add(player.person.root);
   }
 
@@ -292,7 +295,7 @@
       b.addEventListener('touchend', (e) => { e.preventDefault(); keys[k] = false; }, { passive: false });
     });
   }
-  function onResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+  function onResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); onPostResize(renderer); }
   function getInput() {
     let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -342,32 +345,32 @@
     const W = Math.ceil((BOUNDS.x1 - BOUNDS.x0 + 80) * MAP_S), H = Math.ceil((BOUNDS.z1 - BOUNDS.z0 + 80) * MAP_S);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     const poly = (r, fill) => { ctx.beginPath(); for (let i = 0; i < r.length; i += 2) { const x = (r[i] / 10 - mapX0) * MAP_S, z = (r[i + 1] / 10 - mapZ0) * MAP_S; i ? ctx.lineTo(x, z) : ctx.moveTo(x, z); } ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
-    ctx.fillStyle = '#bdb6a8'; ctx.fillRect(0, 0, W, H);
-    if (world.seaPoly) { ctx.beginPath(); const r = world.seaPoly; for (let i = 0; i < r.length; i += 2) { const x = (r[i] - mapX0) * MAP_S, z = (r[i + 1] - mapZ0) * MAP_S; i ? ctx.lineTo(x, z) : ctx.moveTo(x, z); } ctx.closePath(); ctx.fillStyle = '#2b9fd6'; ctx.fill(); }
-    for (const r of D.s) poly(r, '#efd9a2');
-    for (const r of D.g) poly(r, '#7cbf5a');
-    for (const r of D.w) poly(r, '#2b9fd6');
-    for (const r of D.p) poly(r, '#d9cfbd');
-    for (const b of D.b) poly(b.slice(2), b[1] === 0 ? '#9a948a' : '#b07fc9');
+    ctx.fillStyle = '#3a3d42'; ctx.fillRect(0, 0, W, H);
+    if (world.seaPoly) { ctx.beginPath(); const r = world.seaPoly; for (let i = 0; i < r.length; i += 2) { const x = (r[i] - mapX0) * MAP_S, z = (r[i + 1] - mapZ0) * MAP_S; i ? ctx.lineTo(x, z) : ctx.moveTo(x, z); } ctx.closePath(); ctx.fillStyle = '#4a7fa8'; ctx.fill(); }
+    for (const r of D.s) poly(r, '#a99a72');
+    for (const r of D.g) poly(r, '#4f6e45');
+    for (const r of D.w) poly(r, '#4a7fa8');
+    for (const r of D.p) poly(r, '#55585e');
+    for (const b of D.b) poly(b.slice(2), b[1] === 0 ? '#53565c' : '#7d6a8c');
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const pass of [0, 1]) for (const w of D.r) {
       if (w[0] >= 8) continue;
       ctx.beginPath(); for (let i = 5; i < w.length; i += 2) { const x = (w[i] / 10 - mapX0) * MAP_S, z = (w[i + 1] / 10 - mapZ0) * MAP_S; i > 5 ? ctx.lineTo(x, z) : ctx.moveTo(x, z); }
       ctx.lineWidth = Math.max(1, w[2] / 10 * MAP_S) + (pass ? 0 : 1.5);
-      ctx.strokeStyle = pass ? (w[0] <= 2 ? '#fff3c4' : w[0] === 7 ? '#ece4d4' : '#ffffff') : '#7d776c'; ctx.stroke();
+      ctx.strokeStyle = pass ? (w[0] <= 2 ? '#c9c9c9' : w[0] === 7 ? '#77797e' : '#a3a5a9') : '#2c2e32'; ctx.stroke();
     }
     mapImg = c;
   }
   function drawMinimap() {
-    const cv = $('minimap'), ctx = cv.getContext('2d'), R = cv.width / 2;
+    const cv = $('minimap'), ctx = cv.getContext('2d'), R = cv.height / 2, CXm = cv.width / 2;
     const p = player.inCar || player;
     const zoom = (player.inCar ? 0.45 + 0.75 / (1 + Math.abs(player.inCar.speed) / 15) : 1.25) / MAP_S;
     const fwx = -Math.sin(cam.yaw), fwz = -Math.cos(cam.yaw);
     const th = -Math.PI / 2 - Math.atan2(fwz, fwx);
     ctx.save(); ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.beginPath(); ctx.arc(R, R, R, 0, TAU); ctx.clip();
-    ctx.fillStyle = '#3b3e45'; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.translate(R, R); ctx.rotate(th); ctx.scale(zoom, zoom);
+    ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.clip();
+    ctx.fillStyle = '#2a2d33'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.translate(CXm, R); ctx.rotate(th); ctx.scale(zoom, zoom);
     ctx.drawImage(mapImg, -(p.x - mapX0) * MAP_S, -(p.z - mapZ0) * MAP_S);
     ctx.scale(MAP_S, MAP_S);
     const k = 1 / (zoom * MAP_S), lim = (R - 8) * k;
@@ -389,11 +392,11 @@
     // jugador
     const ph = player.inCar ? player.inCar.heading : player.heading;
     const a = Math.atan2(Math.cos(ph), Math.sin(ph)) + th;
-    ctx.save(); ctx.translate(R, R); ctx.rotate(a);
+    ctx.save(); ctx.translate(CXm, R); ctx.rotate(a);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, 6); ctx.lineTo(-3, 0); ctx.lineTo(-6, -6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     const na = -Math.PI / 2 + th; ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('N', R + Math.cos(na) * (R - 13), R + Math.sin(na) * (R - 13));
+    ctx.fillText('N', CXm + Math.cos(na) * (R - 13), R + Math.sin(na) * (R - 13));
   }
 
   // ===== Guardado =====
@@ -673,21 +676,24 @@
     l.y = Math.max(l.y, 0.09); l.normalize();
     const p = camTarget.lengthSq() ? camTarget : (player.inCar || player);
     sun.position.set(p.x + l.x * 400, l.y * 400, p.z + l.z * 400); sun.target.position.set(p.x, 0, p.z);
-    if (altitude > -3) { sun.intensity = 0.15 + 2.8 * day; sun.color.setRGB(1, 0.93 - 0.25 * golden, 0.85 - 0.45 * golden); }
+    if (altitude > -3) { sun.intensity = 0.1 + 2.3 * day; sun.color.setRGB(1, 0.93 - 0.25 * golden, 0.85 - 0.45 * golden); }
     else { sun.intensity = 0.22; sun.color.set('#9db4ff'); }
-    hemi.intensity = 0.18 + 0.75 * day;
-    _fog.setRGB(0.80 * day + 0.06, 0.86 * day + 0.08, 0.92 * day + 0.14);
+    hemi.intensity = 0.1 + 0.3 * day;
+    _fog.setRGB(0.62 * day + 0.04, 0.70 * day + 0.06, 0.80 * day + 0.10);
     if (golden > 0.6 && day > 0) _fog.lerp(new THREE.Color(0.95, 0.72, 0.52), (golden - 0.6) * 1.5);
     scene.fog.color.copy(_fog); scene.background.copy(_fog);
     _skyTop.setRGB(0.30 * day + 0.02, 0.50 * day + 0.04, 0.85 * day + 0.10);
-    const su = sky.material.uniforms; su.uTop.value.copy(_skyTop); su.uHorizon.value.copy(_fog); su.uSunDir.value.copy(_dir);
-    su.uSunVis.value = smoothstep(-2, 2, altitude); su.uSunCol.value.setRGB(1, 0.9 - 0.3 * golden, 0.75 - 0.4 * golden);
-    sky.position.copy(camera.position);
+    updateSkyEnv(scene, _dir, night);
+    GFX.sky.position.copy(camera.position);
+    // luces: faros y pilotos más intensos de noche, semáforos alternando
+    const cm = carSharedMats(); cm.head.emissiveIntensity = 0.4 + night * 6; cm.tail.emissiveIntensity = 0.5 + night * 3;
+    const phase = Math.floor(performance.now() / 9000) % 2; MAT.tlA.emissiveIntensity = phase ? 3 : 0.08; MAT.tlB.emissiveIntensity = phase ? 0.08 : 3;
+    if (GFX.post) { GFX.post.bloom.strength = 0.18 + night * 0.6; GFX.post.bloom.threshold = lerp(1.6, 0.85, night); }
     REAL.night.value = night;
     for (const m of MAT.facades) m.emissiveIntensity = night * 0.85;
     MAT.lampHead.emissiveIntensity = night * 3;
     world.stars.material.opacity = night; world.stars.position.copy(camera.position);
-    renderer.toneMappingExposure = 1.05 + night * 0.25;
+    renderer.toneMappingExposure = 0.82 + night * 0.35;
   }
   // Modo realista (ortofoto + fachadas del gemelo) o modo estilizado (dibujos)
   function setRealistic(on, quiet) {
@@ -733,7 +739,7 @@
     }
     player.speedNow = sp;
     // salto y gravedad
-    const g = 0;
+    const g = 0.07;
     if (inp.jump && player.y <= g + 0.02) player.vy = 6.5;
     player.vy -= 20 * dt; player.y += player.vy * dt;
     if (player.y < g) { player.y = g; player.vy = 0; }
@@ -751,7 +757,7 @@
       P(new THREE.SphereGeometry(0.05, 5, 4), '#e74c3c', M(0.1, 0.06, 0.05)), P(new THREE.SphereGeometry(0.05, 5, 4), '#2ecc71', M(-0.1, 0.06, -0.08)), P(new THREE.SphereGeometry(0.05, 5, 4), '#e74c3c', M(-0.05, 0.06, 0.15))]);
       player.panMesh = new THREE.Mesh(pan, MAT.vc);
     }
-    if (player.carrying && player.panMesh.parent !== player.person.body) { player.person.body.add(player.panMesh); player.panMesh.position.set(0, 1.3, 0.62); }
+    if (player.carrying && player.panMesh.parent !== player.person.body) { player.person.body.add(player.panMesh); player.panMesh.position.set(0, 1.08, 0.42); }
     if (!player.carrying && player.panMesh.parent) player.panMesh.parent.remove(player.panMesh);
   }
 
@@ -962,6 +968,7 @@
     if (pressed.KeyM) toast(Sfx.toggleMute() ? '🔇 Sonido desactivado' : '🔊 Sonido activado');
     if (started && pressed.KeyV) { cam.fp = !cam.fp; cam.pitch = cam.fp ? 0.25 : 0.32; toast(cam.fp ? '👁️ Primera persona' : '🎥 Tercera persona'); }
     if (started && pressed.KeyO) setRealistic(!realistic);
+    if (started && pressed.KeyQ) { const order = ['alta', 'media', 'baja']; setQuality(order[(order.indexOf(GFX.quality) + 1) % 3], renderer); toast('⚙️ Calidad gráfica: ' + GFX.quality); }
     if (started && pressed.KeyU) { $('hud').classList.toggle('cinema'); }
     if (!started) { // vista de "crea tu personaje"
       const t = now / 1000;
@@ -971,9 +978,9 @@
       updateSky(); updateWorldAnim(dt);
       for (const p of peds) p.update(dt, null);
       fx.update(dt); smoke.update(dt);
-      renderer.render(scene, camera); clearPressed(); return;
+      renderFrame(renderer, scene, camera, now / 1000); clearPressed(); return;
     }
-    if (paused) { renderer.render(scene, camera); clearPressed(); return; }
+    if (paused) { renderFrame(renderer, scene, camera, now / 1000); clearPressed(); return; }
 
     gameTime += dt / HOUR_SECONDS;
     S.crimeCd -= dt; player.hurtCd -= dt;
@@ -1040,20 +1047,21 @@
 
     // indicador sobre la cabeza
     const mood = (player.hunger + player.energy + player.fun) / 300;
-    const ind = player.indicator; const base = player.inCar ? player.inCar.def.h + 1.4 : player.y + 2.45;
+    const ind = player.indicator; const base = player.inCar ? player.inCar.def.h + 1.4 : player.y + 2.1;
     ind.position.set(player.x, base + Math.sin(now / 300) * 0.08, player.z); ind.rotation.y += dt * 2;
     player.indMat.color.setHSL(mood * 0.085, 0.95, 0.5); player.indMat.emissive.setHSL(mood * 0.07, 1, 0.3);
 
     updateSky(); updateWorldAnim(dt);
     fx.update(dt); smoke.update(dt);
     updateCamera(dt);
-    if (!player.inCar) player.person.root.visible = !cam.fp; player.indicator.visible = !cam.fp;
+    if (!player.inCar) player.person.root.visible = !cam.fp; player.indicator.visible = false;
     if (window.__dbgCam) { const d = window.__dbgCam; camera.position.set(d[0], d[1], d[2]); camera.lookAt(d[3], d[4], d[5]); updateChunks(); }
     Bubbles.update(dt, camera);
     updateHUD(dt); drawMinimap();
     if (S.bigT > 0) { S.bigT -= dt; if (S.bigT <= 0) $('bigmsg').style.opacity = 0; }
     saveT += dt; if (saveT > 10) { saveT = 0; save(); }
-    renderer.render(scene, camera);
+    if (MAT.gr && MAT.gr.water.normalMap) MAT.gr.water.normalMap.offset.set(now / 60000, now / 90000);
+    renderFrame(renderer, scene, camera, now / 1000);
     clearPressed();
   }
   function clearPressed() { for (const k in pressed) delete pressed[k]; }

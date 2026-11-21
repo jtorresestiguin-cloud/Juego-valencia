@@ -11,7 +11,7 @@ let personMat;
 function initPeopleMaterial() {
   const g = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
   g.minFilter = g.magFilter = THREE.NearestFilter; g.needsUpdate = true;
-  personMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: g });
+  personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
 }
 
 function createPerson(o = {}) {
@@ -21,43 +21,52 @@ function createPerson(o = {}) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const mk = (geo, x, y, z) => { const m = new THREE.Mesh(geo, personMat); m.position.set(x, y, z); m.castShadow = true; return m; };
 
-  // Torso
-  const torsoParts = [P(new THREE.CapsuleGeometry(0.27, 0.36, 4, 10), shirt, M(0, 0, 0, 0, 0, 0, 1.08, 1, 0.74)),
-  P(new THREE.CylinderGeometry(0.08, 0.09, 0.16, 8), skin, M(0, 0.38, 0)),
-  P(new THREE.CylinderGeometry(0.25, 0.25, 0.16, 10), pants, M(0, -0.3, 0, 0, 0, 0, 1.05, 1, 0.78))];
-  if (female && Math.random() < 0.5) torsoParts.push(P(new THREE.ConeGeometry(0.42, 0.55, 12, 1, true), pants, M(0, -0.5, 0)));
-  const torso = mk(mergeColored(torsoParts), 0, 1.2, 0); body.add(torso);
+  // Proporciones humanas reales (~1,75 m, 7,5 cabezas)
+  // Torso: pecho + abdomen + cadera, con forma de V
+  const torsoParts = [
+    P(new THREE.CapsuleGeometry(0.155, 0.2, 6, 14), shirt, M(0, 0.08, 0, 0, 0, 0, female ? 1.05 : 1.22, 1, 0.68)),
+    P(new THREE.CapsuleGeometry(0.135, 0.16, 6, 14), shirt, M(0, -0.12, 0, 0, 0, 0, female ? 1.0 : 1.05, 1, 0.66)),
+    P(new THREE.CapsuleGeometry(0.15, 0.06, 6, 14), pants, M(0, -0.3, 0, 0, 0, 0, female ? 1.15 : 1.08, 1, 0.7)),
+    P(new THREE.CylinderGeometry(0.048, 0.056, 0.12, 10), skin, M(0, 0.34, 0)),
+    P(new THREE.SphereGeometry(0.075, 10, 8), shirt, M(0.19, 0.2, 0, 0, 0, 0, 1, 0.8, 1)), P(new THREE.SphereGeometry(0.075, 10, 8), shirt, M(-0.19, 0.2, 0, 0, 0, 0, 1, 0.8, 1))];
+  if (female && Math.random() < 0.45) torsoParts.push(P(new THREE.CylinderGeometry(0.17, 0.27, 0.48, 16, 1, true), pants, M(0, -0.52, 0, 0, 0, 0, 1, 1, 0.8)));
+  const torso = mk(mergeColored(torsoParts), 0, 1.15, 0); body.add(torso);
 
-  // Cabeza (grande, estilo muñeco)
-  const hp = [P(new THREE.SphereGeometry(0.27, 16, 12), skin, M(0, 0, 0, 0, 0, 0, 1, 1.05, 1)),
-  P(new THREE.SphereGeometry(0.06, 8, 6), '#ffffff', M(-0.095, 0.03, 0.225)), P(new THREE.SphereGeometry(0.06, 8, 6), '#ffffff', M(0.095, 0.03, 0.225)),
-  P(new THREE.SphereGeometry(0.036, 8, 6), '#1e272e', M(-0.095, 0.03, 0.275)), P(new THREE.SphereGeometry(0.036, 8, 6), '#1e272e', M(0.095, 0.03, 0.275)),
-  P(new THREE.SphereGeometry(0.045, 8, 6), skin, M(0, -0.04, 0.27)),
-  P(new THREE.BoxGeometry(0.1, 0.025, 0.03), '#a5463a', M(0, -0.12, 0.245)),
-  P(new THREE.BoxGeometry(0.09, 0.022, 0.03), hair, M(-0.095, 0.115, 0.25, 0, 0, 0.12)), P(new THREE.BoxGeometry(0.09, 0.022, 0.03), hair, M(0.095, 0.115, 0.25, 0, 0, -0.12)),
-  P(new THREE.SphereGeometry(0.045, 6, 4), '#f19a9a', M(-0.17, -0.06, 0.2, 0, 0, 0, 1, 0.6, 0.4)), P(new THREE.SphereGeometry(0.045, 6, 4), '#f19a9a', M(0.17, -0.06, 0.2, 0, 0, 0, 1, 0.6, 0.4))];
+  // Cabeza
+  const hp = [P(new THREE.SphereGeometry(0.105, 20, 16), skin, M(0, 0, 0, 0, 0, 0, 0.88, 1.12, 0.98)),
+  P(new THREE.SphereGeometry(0.06, 12, 8), skin, M(0, -0.06, 0.03, 0, 0, 0, 1.15, 0.8, 1.05)),          // mandíbula
+  P(new THREE.SphereGeometry(0.016, 8, 6), '#f4f1ea', M(-0.034, 0.012, 0.088)), P(new THREE.SphereGeometry(0.016, 8, 6), '#f4f1ea', M(0.034, 0.012, 0.088)),
+  P(new THREE.SphereGeometry(0.009, 8, 6), '#2a1d14', M(-0.034, 0.012, 0.101)), P(new THREE.SphereGeometry(0.009, 8, 6), '#2a1d14', M(0.034, 0.012, 0.101)),
+  P(new THREE.ConeGeometry(0.014, 0.04, 6), skin, M(0, -0.012, 0.104, Math.PI / 2 + 0.3, 0, 0)),
+  P(new THREE.BoxGeometry(0.04, 0.008, 0.01), '#9c5a4c', M(0, -0.058, 0.09)),
+  P(new THREE.BoxGeometry(0.035, 0.007, 0.01), hair, M(-0.035, 0.04, 0.094, 0, 0, 0.1)), P(new THREE.BoxGeometry(0.035, 0.007, 0.01), hair, M(0.035, 0.04, 0.094, 0, 0, -0.1)),
+  P(new THREE.SphereGeometry(0.02, 6, 6), skin, M(-0.093, 0, 0, 0, 0, 0, 0.5, 1, 0.8)), P(new THREE.SphereGeometry(0.02, 6, 6), skin, M(0.093, 0, 0, 0, 0, 0, 0.5, 1, 0.8))];
   const style = o.hairStyle !== undefined ? o.hairStyle : (female ? pick([1, 2, 3]) : pick([0, 0, 1, 4]));
-  if (style !== 4) hp.push(P(new THREE.SphereGeometry(0.29, 16, 10, 0, TAU, 0, Math.PI * 0.55), hair, M(0, 0.02, -0.02, -0.35, 0, 0)));
-  if (style === 2) hp.push(P(new THREE.CapsuleGeometry(0.2, 0.3, 4, 10), hair, M(0, -0.2, -0.13, 0, 0, 0, 1.25, 1, 0.7)));
-  if (style === 3) hp.push(P(new THREE.SphereGeometry(0.13, 10, 8), hair, M(0, 0.27, -0.12)));
-  if (style === 0 && Math.random() < 0.3) hp.push(P(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 14), shirt, M(0, 0.12, 0.05, 0.25, 0, 0)), P(new THREE.SphereGeometry(0.27, 14, 8, 0, TAU, 0, Math.PI / 2), shirt, M(0, 0.1, 0)));
-  if (o.glasses || Math.random() < 0.15) hp.push(P(new THREE.BoxGeometry(0.34, 0.06, 0.03), '#111', M(0, 0.04, 0.29)));
-  const head = mk(mergeColored(hp), 0, 1.84, 0); body.add(head);
+  if (style !== 4) hp.push(P(new THREE.SphereGeometry(0.112, 16, 10, 0, TAU, 0, Math.PI * 0.55), hair, M(0, 0.014, -0.01, -0.35, 0, 0, 0.92, 1.1, 1.02)));
+  if (style === 2) hp.push(P(new THREE.CapsuleGeometry(0.075, 0.18, 4, 10), hair, M(0, -0.09, -0.06, 0, 0, 0, 1.3, 1, 0.65)));
+  if (style === 3) hp.push(P(new THREE.SphereGeometry(0.05, 10, 8), hair, M(0, 0.1, -0.07)));
+  if (style === 1) hp.push(P(new THREE.SphereGeometry(0.11, 12, 8, 0, TAU, 0, Math.PI * 0.4), hair, M(0, 0.03, 0.012, 0.25, 0, 0, 0.95, 1, 1)));
+  if (style === 0 && Math.random() < 0.3) hp.push(P(new THREE.SphereGeometry(0.114, 14, 8, 0, TAU, 0, Math.PI / 2), shirt, M(0, 0.03, 0)), P(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 14), shirt, M(0, 0.04, 0.1, 0.2, 0, 0, 1, 1, 1.4)));
+  if (o.glasses || Math.random() < 0.15) hp.push(P(new THREE.BoxGeometry(0.12, 0.025, 0.012), '#111', M(0, 0.014, 0.103)));
+  const head = mk(mergeColored(hp), 0, 1.6, 0); body.add(head);
 
-  // Brazos (pivote en el hombro)
-  const armGeo = mergeColored([P(new THREE.CapsuleGeometry(0.085, 0.2, 4, 8), shirt, M(0, -0.16, 0)),
-  P(new THREE.CapsuleGeometry(0.072, 0.22, 4, 8), skin, M(0, -0.42, 0)), P(new THREE.SphereGeometry(0.085, 8, 6), skin, M(0, -0.6, 0))]);
+  // Brazos (pivote en el hombro): manga, antebrazo, mano
+  const longSleeve = Math.random() < 0.35;
+  const armGeo = mergeColored([P(new THREE.CapsuleGeometry(0.048, 0.2, 4, 10), shirt, M(0, -0.13, 0)),
+  P(new THREE.CapsuleGeometry(0.04, 0.2, 4, 10), longSleeve ? shirt : skin, M(0, -0.38, 0.01)),
+  P(new THREE.BoxGeometry(0.06, 0.09, 0.03), skin, M(0, -0.54, 0.01)), P(new THREE.CapsuleGeometry(0.012, 0.03, 3, 6), skin, M(0.025, -0.52, 0.03, 0.4, 0, 0))]);
   const lArm = new THREE.Group(), rArm = new THREE.Group();
-  lArm.position.set(0.37, 1.48, 0); rArm.position.set(-0.37, 1.48, 0);
+  lArm.position.set(0.21, 1.37, 0); rArm.position.set(-0.21, 1.37, 0);
   lArm.add(mk(armGeo, 0, 0, 0)); rArm.add(mk(armGeo, 0, 0, 0)); body.add(lArm, rArm);
-  // Piernas (pivote en la cadera)
-  const legGeo = mergeColored([P(new THREE.CapsuleGeometry(0.11, 0.55, 4, 8), pants, M(0, -0.4, 0)),
-  P(new THREE.BoxGeometry(0.17, 0.11, 0.32), shoe, M(0, -0.82, 0.05))]);
+  // Piernas (pivote en la cadera): muslo, pierna, zapato
+  const legGeo = mergeColored([P(new THREE.CapsuleGeometry(0.07, 0.36, 4, 10), pants, M(0, -0.22, 0)),
+  P(new THREE.CapsuleGeometry(0.055, 0.36, 4, 10), pants, M(0, -0.62, 0)),
+  P(new THREE.CapsuleGeometry(0.045, 0.14, 4, 8), shoe, M(0, -0.85, 0.05, Math.PI / 2, 0, 0, 1.15, 1, 0.75))]);
   const lLeg = new THREE.Group(), rLeg = new THREE.Group();
-  lLeg.position.set(0.13, 0.92, 0); rLeg.position.set(-0.13, 0.92, 0);
+  lLeg.position.set(0.09, 0.9, 0); rLeg.position.set(-0.09, 0.9, 0);
   lLeg.add(mk(legGeo, 0, 0, 0)); rLeg.add(mk(legGeo, 0, 0, 0)); body.add(lLeg, rLeg);
 
-  root.scale.setScalar(o.scale || rand(0.84, 0.95));
+  root.scale.setScalar(o.scale || (female ? rand(0.92, 1.0) : rand(0.97, 1.06)));
   return { root, body, torso, head, lArm, rArm, lLeg, rLeg, phase: Math.random() * 6, t: Math.random() * 10, female };
 }
 
@@ -146,12 +155,12 @@ class Ped {
       this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 6);
       this.x += dx / d * speed * dt; this.z += dz / d * speed * dt;
     }
-    if (this.state !== 'fly' && this.state !== 'ko') this.y = 0;
+    if (this.state !== 'fly' && this.state !== 'ko') this.y = 0.07;
     p.root.position.set(this.x, this.y, this.z);
     p.root.rotation.y = this.heading;
     if (p.root.visible) animatePerson(p, dt, speed, this.state === 'ko' || this.state === 'fly' ? 'ko' : this.mode);
   }
-  get pos() { return { x: this.x, y: this.y + 2.2, z: this.z }; }
+  get pos() { return { x: this.x, y: this.y + 2.0, z: this.z }; }
 }
 function lerpAngle(a, b, t) { return a + angDiff(a, b) * Math.min(1, t); }
 

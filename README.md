@@ -23,12 +23,23 @@ python3 -m http.server 8000   # y abre http://localhost:8000
 | G | Saludar a la gente |
 | H | Claxon |
 | Rueda | Zoom |
+| Q | Calidad gráfica: alta / media / baja (también `index.html?q=media`) |
 | V | Primera persona (a pie y al volante) |
 | O | Modo realista (gemelo digital) / modo dibujos |
 | U | Ocultar la interfaz (modo cine) |
 | P | Pausa · M silenciar |
 
 En móvil/tablet aparecen un joystick y botones táctiles.
+
+## Gráficos
+
+- **Postproceso cinematográfico**: oclusión ambiental (GTAO), bloom en luces y neones, antialiasing SMAA, gradación de color cálida, viñeta y grano de película. Tres niveles de calidad (tecla **Q**).
+- **Cielo físico** con el sol real y **reflejos de entorno** en carrocerías, cristales, ventanas y agua.
+- **Calles con materiales PBR** generados por código: asfalto con áridos, grietas y manchas; baldosa hidráulica valenciana en las aceras; losas de piedra en las plazas; bordillos, líneas de carril, pasos de cebra, semáforos y contenedores de basura. Cerca se ve la textura; a lo lejos, la ortofoto real.
+- **Coches modelados**: carrocería curva por tipo (utilitario, berlina, deportivo, furgoneta, taxi, policía y autobús), pintura metalizada con barniz, cristales reflectantes, llantas, matrículas y faros que brillan de noche.
+- **Follaje con tarjetas de hojas** (como en los juegos de mundo abierto) para los 81.750 árboles reales, y palmeras con hojas curvadas.
+- **Fachadas con relieve**: zócalo, cornisa, impostas, marcos, alféizares, sombra en el hueco de las ventanas y rótulos de neón en los bajos.
+- **Personajes con proporciones humanas** y materiales PBR.
 
 ## Aspecto realista (como el Gemelo Digital VLC)
 
@@ -67,6 +78,6 @@ Datos del mapa © colaboradores de OpenStreetMap, disponibles bajo licencia [ODb
 
 ### Código
 
-- [three.js](https://threejs.org) r160 incluido en `lib/` (licencia MIT), sin dependencias ni compilación.
+- [three.js](https://threejs.org) r160 con sus módulos de postproceso empaquetados en `lib/three-bundle.js` (licencia MIT; se regenera con `tools/build-three.sh`). El juego no necesita compilación.
 - Todo el contenido (edificios, personajes, coches, texturas y sonidos) se genera por código.
 - `js/world.js` ciudad real, monumentos y colisiones · `js/roads.js` grafo de calles para tráfico y peatones · `js/people.js` muñecos · `js/cars.js` vehículos · `js/game.js` jugador, policía, misiones, HUD.

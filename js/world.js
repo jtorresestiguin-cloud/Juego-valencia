@@ -113,9 +113,18 @@ function initMaterials() {
   REAL.mosaics = [new OrthoMosaic(15, 8), new OrthoMosaic(17, 10), new OrthoMosaic(19, 10)];
   MAT.facade = facadeMaterial(REAL.night);
   MAT.roofVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }); orthoProjected(MAT.roofVC, REAL.mosaics, REAL.orthoOn);
-  MAT.base = new THREE.MeshStandardMaterial({ color: '#cfc7b8', roughness: 1, metalness: 0 }); orthoProjected(MAT.base, REAL.mosaics, REAL.orthoOn);
-  orthoProjected(MAT.ground, REAL.mosaics, REAL.orthoOn, 0.7);
   MAT.veg = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+  initTextures();
+  MAT.base = groundMaterial('paving', { scale: 2.4 });
+  MAT.gr = { asphalt: groundMaterial('asphalt', { scale: 9 }), paving: groundMaterial('paving', { scale: 2.4 }), plaza: groundMaterial('plaza', { scale: 3.6 }), grass: groundMaterial('grass', { scale: 7, orthoAmt: 0.7 }), sand: groundMaterial('sand', { scale: 9 }) };
+  MAT.gr.water = new THREE.MeshPhysicalMaterial({ color: 0x1d4f5f, roughness: 0.06, metalness: 0.1, normalMap: GFX.tex.water.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  MAT.gr.curb = new THREE.MeshStandardMaterial({ color: 0xc2bdb4, roughness: 0.8 });
+  MAT.gr.lines = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  const zt = canvasTex(64, 16, (ctx) => { ctx.clearRect(0, 0, 64, 16); ctx.fillStyle = '#f0f0ea'; ctx.fillRect(0, 0, 34, 16); }, true);
+  MAT.gr.zebra = new THREE.MeshStandardMaterial({ map: zt, alphaTest: 0.5, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  MAT.tlA = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2a1a, emissiveIntensity: 3 });
+  MAT.tlB = new THREE.MeshStandardMaterial({ color: 0x002208, emissive: 0x18ff6a, emissiveIntensity: 0.1 });
+  MAT.binMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
   MAT.trunk = new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 0.95 });
   MAT.crown = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
 }
@@ -162,6 +171,10 @@ function initGeometries() {
   GEO.towel = new THREE.BoxGeometry(1, 0.04, 1.9);
   GEO.table = mergeColored([P(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 10), '#f0f0f0', M(0, 0.8, 0)), P(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 5), '#555', M(0, 0.4, 0)), P(new THREE.BoxGeometry(0.45, 0.45, 0.45), '#2e86de', M(0.9, 0.23, 0)), P(new THREE.BoxGeometry(0.45, 0.45, 0.45), '#2e86de', M(-0.9, 0.23, 0))]);
   GEO.dash = new THREE.BoxGeometry(0.25, 0.02, 3);
+  GEO.tlPole = mergeColored([P(new THREE.CylinderGeometry(0.07, 0.09, 3.4, 8), '#2b2d2f', M(0, 1.7, 0)), P(new THREE.BoxGeometry(0.32, 0.95, 0.26), '#1d1f21', M(0, 3.2, 0)), P(new THREE.BoxGeometry(0.36, 0.06, 0.3), '#1d1f21', M(0, 3.7, 0))]);
+  GEO.tlRed = new THREE.SphereGeometry(0.085, 10, 8).translate(0, 3.46, 0.14);
+  GEO.tlGreen = new THREE.SphereGeometry(0.085, 10, 8).translate(0, 2.94, 0.14);
+  GEO.bin = new THREE.RoundedBoxGeometry(1.4, 1.35, 1.05, 2, 0.1).translate(0, 0.68, 0);
   GEO.merlon = new THREE.BoxGeometry(1, 1.2, 1);
   GEO.flower = mergeColored([P(new THREE.BoxGeometry(1.6, 0.5, 1.6), '#a57c52', M(0, 0.25, 0)), P(new THREE.SphereGeometry(0.75, 7, 5), '#3f8f3a', M(0, 0.8, 0, 0, 0, 0, 1, 0.6, 1)), P(new THREE.SphereGeometry(0.2, 5, 4), '#e84a5f', M(0.3, 1.1, 0.2)), P(new THREE.SphereGeometry(0.2, 5, 4), '#f9d342', M(-0.3, 1.05, -0.1))]);
 }
@@ -207,6 +220,7 @@ function bufToGeo(b, uvName = 'uv') {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
   if (b.u.length) g.setAttribute(uvName, new THREE.Float32BufferAttribute(b.u, 2));
+  if (b.hh && b.hh.length) g.setAttribute('fheight', new THREE.Float32BufferAttribute(b.hh, 1));
   g.computeBoundingSphere(); return g;
 }
 
@@ -270,7 +284,7 @@ function buildWorld(scene, onProgress) {
       const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue;
       const nx = dz / l, nz = -dx / l;
       const u0 = u, u1 = u + l, v1 = windows ? h : -100, v0 = windows ? 0 : -100;
-      const V = (x, y, z, uu, vv) => pushV(ch.walls, x, y, z, nx, 0, nz, wall, uu, vv);
+      const V = (x, y, z, uu, vv) => { pushV(ch.walls, x, y, z, nx, 0, nz, wall, uu, vv); (ch.walls.hh || (ch.walls.hh = [])).push(h); };
       V(ax, 0, az, u0, v0); V(bx, h, bz, u1, v1); V(bx, 0, bz, u1, v0);
       V(ax, 0, az, u0, v0); V(ax, h, az, u0, v1); V(bx, h, bz, u1, v1);
       u += l;
@@ -285,38 +299,82 @@ function buildWorld(scene, onProgress) {
     if (kind === 3 && (!world.mercat || (maxX - minX) * (maxZ - minZ) > world.mercat.area)) world.mercat = { x: cx, z: cz, h, area: (maxX - minX) * (maxZ - minZ) };
   }
 
-  // ---- Zonas verdes, agua, playa, plazas ----
-  const cGreen = C('#78b356'), cWater = C('#3aa8dc'), cBeach = C('#efd9a2'), cPlaza = C('#e2d8c6');
-  const flat = (list, y, col) => { for (const a of list) { let r = dm(a); if (r.length < 6) continue; const n = r.length / 2; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += r[i * 2]; cz += r[i * 2 + 1]; } flatPoly(chunk(cx / n, cz / n).ground, r, y, col); } };
-  flat(D.s, 0.05, cBeach); flat(D.g, 0.08, cGreen); flat(D.p, 0.1, cPlaza); flat(D.w, 0.12, cWater);
-
-  // ---- Calles ----
-  const roadCol = [C('#3f4045'), C('#45464b'), C('#47484d'), C('#4a4b50'), C('#4d4e53'), C('#8d8a85'), C('#5a5b5f'), C('#dccfb8'), C('#d4c7ae')];
-  const roadY = [0.2, 0.19, 0.18, 0.17, 0.16, 0.15, 0.14, 0.11, 0.09];
+  // ---- Suelo urbano con materiales PBR (asfalto, baldosa, losas, césped, arena, agua) ----
+  const gb = (x, z, name) => { const c = chunk(x, z); c.gr = c.gr || {}; return c.gr[name] || (c.gr[name] = makeBuf()); };
+  const WHITE = new THREE.Color(1, 1, 1);
+  const flat2 = (list, y, name) => { for (const a of list) { const r = dm(a); if (r.length < 6) continue; const n = r.length / 2; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += r[i * 2]; cz += r[i * 2 + 1]; } flatPoly(gb(cx / n, cz / n, name), r, y, WHITE); } };
+  flat2(D.s, 0.02, 'sand'); flat2(D.p, 0.03, 'plaza'); flat2(D.g, 0.05, 'grass'); flat2(D.w, 0.08, 'water');
+  // cruces: vértices compartidos por varias calles con coches
+  const useCount = new Map(), vkey = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
+  for (const w of D.r) if (w[0] <= 6) { const seen = new Set(); for (let i = 5; i < w.length; i += 2) { const k = w[i] + ',' + w[i + 1]; if (seen.has(k)) continue; seen.add(k); useCount.set(k, (useCount.get(k) || 0) + 1); } }
+  const isNode = (x, z) => (useCount.get(vkey(x, z)) || 0) > 1;
+  // cuadrilátero vertical/horizontal con normal dada (corrige el orden si hace falta)
+  const quadN = (b, p0, p1, p2, p3, n) => {
+    const tri = (a, c, d) => { const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx; if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [c, d] = [d, c]; for (const p of [a, c, d]) pushV(b, p[0], p[1], p[2], n[0], n[1], n[2], WHITE, p[3] || 0, p[4] || 0); };
+    tri(p0, p1, p2); tri(p0, p2, p3);
+  };
+  const flatQuad = (b, cx, cz, dx, dz, along0, along1, off0, off1, y, uvAcross) => { // tramo de calle entre "along" y "off" (desplazamiento lateral)
+    const rx = -dz, rz = dx, P_ = (a, o, u, v) => [cx + dx * a + rx * o, y, cz + dz * a + rz * o, u, v];
+    quadN(b, P_(along0, off0, uvAcross ? 0 : 0, 0), P_(along1, off0, 0, 1), P_(along1, off1, uvAcross || 0, 1), P_(along0, off1, uvAcross || 0, 0), [0, 1, 0]);
+  };
+  let nCross = 0;
   for (const w of D.r) {
-    const cls = w[0], width = w[2] / 10, pts = dm(w, 5);
+    const cls = w[0], width = w[2] / 10, pts = dm(w, 5), oneway = w[1] !== 0;
     if (pts.length < 4) continue;
-    const mid = Math.floor(pts.length / 4) * 2;
-    ribbon(chunk(pts[mid], pts[mid + 1]).ground, pts, width, roadY[cls], roadCol[cls]);
-    // línea discontinua central y farolas
-    if (cls <= 4) {
-      let acc = 0, lampAcc = 12 + (w[3] % 10);
-      for (let i = 0; i + 3 < pts.length; i += 2) {
-        const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.01) continue;
-        const ang = Math.atan2(dx, dz);
-        if (w[1] === 0 && width >= 7) for (let s = (6 - acc % 6); s < l; s += 6) inst.add(GEO.dash, MAT.mark, M(ax + dx / l * s, roadY[cls] + 0.02, az + dz / l * s, 0, ang, 0), null, false, ckey(ax, az));
-        for (let s = lampAcc; s < l; s += 38) {
-          const side = (Math.floor((acc + s) / 38) % 2) ? 1 : -1, off = width / 2 + 0.9;
-          const x = ax + dx / l * s - dz / l * off * side, z = az + dz / l * s + dx / l * off * side;
-          if (buildingHeightAt(x, z) > 0) continue;
-          const m = M(x, 0, z, 0, ang + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 0);
-          inst.add(GEO.lamp, MAT.vc, m, null, false, ckey(x, z)); inst.add(GEO.lampHead, MAT.lampHead, m, null, false, ckey(x, z));
+    const mid = Math.floor(pts.length / 4) * 2, car = cls <= 6;
+    ribbon(gb(pts[mid], pts[mid + 1], car ? 'asphalt' : 'paving'), pts, width, car ? 0.07 : 0.04, WHITE);
+    if (cls > 4) continue;
+    let acc = 0, lampAcc = 12 + (w[3] % 10), binAcc = 30 + (w[3] % 40);
+    const nodeR = Math.max(6.5, width * 0.8);
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], dx0 = bx - ax, dz0 = bz - az, l = Math.hypot(dx0, dz0); if (l < 0.01) continue;
+      const dx = dx0 / l, dz = dz0 / l, ang = Math.atan2(dx, dz), nA = isNode(ax, az), nB = isNode(bx, bz);
+      const a0 = nA ? Math.min(l, nodeR) : 0, a1 = nB ? Math.max(0, l - nodeR) : l;
+      const lb = gb(ax, az, 'lines'), cb = gb(ax, az, 'curb');
+      if (a1 - a0 > 0.5) {
+        // bordillos a ambos lados
+        for (const s of [-1, 1]) {
+          const o0 = s * width / 2, o1 = s * (width / 2 + 0.3), rx = -dz, rz = dx;
+          const P_ = (a, o, y) => [ax + dx * a + rx * o, y, az + dz * a + rz * o];
+          quadN(cb, P_(a0, o0, 0.2), P_(a1, o0, 0.2), P_(a1, o1, 0.2), P_(a0, o1, 0.2), [0, 1, 0]);
+          quadN(cb, P_(a0, o0, 0.05), P_(a1, o0, 0.05), P_(a1, o0, 0.2), P_(a0, o0, 0.2), [-rx * s, 0, -rz * s]);
         }
-        lampAcc = (lampAcc - l) % 38; if (lampAcc < 0) lampAcc += 38;
-        acc += l;
+        // líneas de borde y central discontinua
+        if (cls <= 3 && width >= 7) for (const s of [-1, 1]) flatQuad(lb, ax, az, dx, dz, a0, a1, s * (width / 2 - 0.55), s * (width / 2 - 0.4), 0.09);
+        if (!oneway && width >= 7) { for (let s = a0 + ((6 - (acc + a0) % 6) % 6); s < a1 - 0.5; s += 6) flatQuad(lb, ax, az, dx, dz, s, Math.min(a1, s + 3), -0.08, 0.08, 0.09); }
+        else if (oneway && width >= 10) { for (const lane of [-1, 1]) for (let s = a0 + ((6 - (acc + a0) % 6) % 6); s < a1 - 0.5; s += 6) flatQuad(lb, ax, az, dx, dz, s, Math.min(a1, s + 3), lane * width / 6 - 0.07, lane * width / 6 + 0.07, 0.09); }
       }
+      // pasos de cebra junto a los cruces
+      if (width >= 5.5) for (const [isN, at] of [[nA, a0], [nB, a1]]) if (isN && l > nodeR * 1.5) {
+        const zb = gb(ax, az, 'zebra'), c0 = isN === nA && at === a0 ? at - 0.2 : at - 3.2;
+        flatQuad(zb, ax, az, dx, dz, c0, c0 + 3, -width / 2 + 0.4, width / 2 - 0.4, 0.095, (width - 0.8) / 1.0); nCross++;
+        // semáforo en avenidas
+        if (cls <= 2) {
+          const side = isN === nA && at === a0 ? -1 : 1, rx = -dz, rz = dx, o = (width / 2 + 0.7) * side;
+          const tx = ax + dx * (c0 + 1.5) + rx * o, tz = az + dz * (c0 + 1.5) + rz * o;
+          if (buildingHeightAt(tx, tz) === 0) { const m = M(tx, 0, tz, 0, ang + (side < 0 ? Math.PI : 0), 0); inst.add(GEO.tlPole, MAT.vc, m, null, true, ckey(tx, tz)); inst.add(GEO.tlRed, MAT.tlA, m, null, false, ckey(tx, tz)); inst.add(GEO.tlGreen, MAT.tlB, m, null, false, ckey(tx, tz)); }
+        }
+      }
+      // farolas
+      for (let s = lampAcc; s < l; s += 38) {
+        const side = (Math.floor((acc + s) / 38) % 2) ? 1 : -1, off = width / 2 + 0.9;
+        const x = ax + dx * s - dz * off * side, z = az + dz * s + dx * off * side;
+        if (buildingHeightAt(x, z) > 0) continue;
+        const m = M(x, 0, z, 0, ang + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 0);
+        inst.add(GEO.lamp, MAT.vc, m, null, false, ckey(x, z)); inst.add(GEO.lampHead, MAT.lampHead, m, null, false, ckey(x, z));
+      }
+      lampAcc = (lampAcc - l) % 38; if (lampAcc < 0) lampAcc += 38;
+      // contenedores de basura (gris, amarillo, azul, verde) junto al bordillo
+      if (cls >= 3) for (let s = binAcc; s < l - 3; s += 110) {
+        const off = width / 2 - 0.9, x = ax + dx * s - dz * off, z = az + dz * s + dx * off;
+        if (s < a0 + 3 || s > a1 - 3 || buildingHeightAt(x, z) > 0) continue;
+        ['#5a5e5a', '#f2c40c', '#1d5fae', '#2f7d3a'].forEach((col, k) => inst.add(GEO.bin, MAT.binMat, M(x + dx * (k - 1.5) * 1.6, 0.07, z + dz * (k - 1.5) * 1.6, 0, ang, 0), col, true, ckey(x, z)));
+      }
+      binAcc = (binAcc - l) % 110; if (binAcc < 0) binAcc += 110;
+      acc += l;
     }
   }
+  world.crossings = nCross;
 
   // ---- Mar (desde la línea de costa) ----
   buildSea(world, root);
@@ -325,21 +383,29 @@ function buildWorld(scene, onProgress) {
   const TREES = window.VLC_TREES;
   const nearLandmark = (x, z) => excluded(x, z) && dist2(x, z, L.gulliver.x, L.gulliver.z) > 2025;
   if (TREES && TREES.length) {
-    GEO.trunk = new THREE.CylinderGeometry(0.5, 0.65, 1, 5, 1, true).translate(0, 0.5, 0);
-    GEO.crownBroad = new THREE.IcosahedronGeometry(0.5, 0);
-    GEO.crownConifer = new THREE.ConeGeometry(0.5, 1, 6);
+    GEO.trunk = new THREE.CylinderGeometry(0.5, 0.65, 1, 6, 1, true).translate(0, 0.5, 0);
+    GEO.crownCards = crownCards(); GEO.palmTrunk = palmGeometry(); GEO.palmFronds = palmFronds();
+    const leafMat = (k) => new THREE.MeshStandardMaterial({ map: leafTexture(k), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+    MAT.leafBroad = leafMat('broad'); MAT.leafConifer = leafMat('conifer'); MAT.leafPalm = leafMat('palm');
+    MAT.palmTrunk = new THREE.MeshStandardMaterial({ color: 0x8a7558, roughness: 0.95 });
     const col = new THREE.Color();
     for (let i = 0; i < TREES.length; i += 5) {
       const kind = TREES[i], h = TREES[i + 1] / 10, cr = TREES[i + 2] / 10, x = TREES[i + 3] / 10, z = TREES[i + 4] / 10, k = i / 5;
       if (nearLandmark(x, z) || buildingHeightAt(x, z) > 0) continue;
-      const ck = ckey(x, z), rot = (k * 2.399) % TAU;
-      if (kind === 2) { const sc = h / 9.5; inst.add(GEO.palm, MAT.veg, M(x, 0, z, 0, rot, 0, Math.max(0.6, cr / 4.5), sc, Math.max(0.6, cr / 4.5)), null, true, ck); continue; }
+      const ck = ckey(x, z), rot = (k * 2.399) % TAU, tint = 0.85 + ((k * 0.37) % 1) * 0.3;
+      if (kind === 2) {
+        const th = h * 0.92, fs = clamp(cr / 4.2, 0.8, 1.4);
+        inst.add(GEO.palmTrunk, MAT.palmTrunk, M(x, 0, z, ((k * 0.13) % 0.12) - 0.06, rot, 0, 1, th, 1), null, true, ck);
+        inst.add(GEO.palmFronds, MAT.leafPalm, M(x, th, z, 0, rot, 0, fs, fs, fs), col.setRGB(tint, tint, tint * 0.95).clone(), true, ck);
+        continue;
+      }
       if (kind === 3) { const sc = Math.max(0.8, h / 3.4); inst.add(GEO.orangeTree, MAT.veg, M(x, 0, z, 0, rot, 0, sc, sc, sc), null, true, ck); continue; }
-      const trunkH = h * (kind === 1 ? 0.18 : 0.38), trunkR = 0.12 + h * 0.012;
-      inst.add(GEO.trunk, MAT.trunk, M(x, 0, z, 0, 0, 0, trunkR, trunkH, trunkR), null, true, ck);
-      const crownH = Math.max(1.5, h - trunkH), hue = (kind === 1 ? 0.30 : 0.27) + ((k * 0.618) % 1) * 0.04;
-      col.setHSL(hue, 0.42, 0.20 + ((k * 0.37) % 1) * 0.08);
-      inst.add(kind === 1 ? GEO.crownConifer : GEO.crownBroad, MAT.crown, M(x, trunkH + crownH * 0.5, z, 0, rot, 0, cr, crownH, cr), col.clone(), true, ck);
+      const trunkH = h * (kind === 1 ? 0.25 : 0.42), trunkR = 0.12 + h * 0.012;
+      inst.add(GEO.trunk, MAT.trunk, M(x, 0, z, 0, 0, 0, trunkR, trunkH + 1, trunkR), null, true, ck);
+      const crownH = Math.max(2, h - trunkH), lm = kind === 1 ? MAT.leafConifer : MAT.leafBroad;
+      col.setRGB(tint * 0.95, tint, tint * 0.9);
+      inst.add(GEO.crownCards, lm, M(x, trunkH + crownH * 0.5, z, 0, rot, 0, cr * 1.15, crownH * 1.1, cr * 1.15), col.clone(), true, ck);
+      if (h > 6) inst.add(GEO.crownCards, lm, M(x + Math.cos(rot) * cr * 0.15, trunkH + crownH * 0.62, z + Math.sin(rot) * cr * 0.15, 0, rot + 0.8, 0, cr * 0.8, crownH * 0.75, cr * 0.8), col.clone().multiplyScalar(1.08), true, ck);
     }
   } else {
     for (let i = 0; i < D.t.length; i += 3) {
@@ -406,10 +472,12 @@ function buildWorld(scene, onProgress) {
     if (c.walls.p.length) { const m = new THREE.Mesh(bufToGeo(c.walls, 'facade'), MAT.facade); world.wallMeshes.push(m); m.castShadow = true; m.receiveShadow = true; g.add(m); }
     if (c.roofs.p.length) { const m = new THREE.Mesh(bufToGeo(c.roofs), MAT.roofVC); m.receiveShadow = true; m.castShadow = true; g.add(m); }
     if (c.ground.p.length) { const m = new THREE.Mesh(bufToGeo(c.ground), MAT.ground); m.receiveShadow = true; g.add(m); world.groundMeshes.push(m); }
+    for (const [name, b] of Object.entries(c.gr || {})) if (b.p.length) { const m = new THREE.Mesh(bufToGeo(b), MAT.gr[name]); m.receiveShadow = true; m.castShadow = name === 'curb'; g.add(m); }
     root.add(g); world.chunks.push(g);
   }
   const ims = inst.build(root);
   world.instanced = ims; for (const im of ims) world.chunks.push(im);
+  for (const im of ims) if (im.material.alphaTest > 0 && im.material.map) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: im.material.map, alphaTest: im.material.alphaTest });
   world.dashMeshes = ims.filter(im => im.geometry === GEO.dash);
 
   // ---- Cielo: montañas, nubes, estrellas ----

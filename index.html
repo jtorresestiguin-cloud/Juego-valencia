@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>VLC: Ciutat Oberta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hud-gta.css">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -12,28 +15,28 @@
 
 <!-- HUD -->
 <div id="hud" class="hidden">
-  <div id="topleft">
-    <div id="hud-money">€ 0</div>
-    <div id="hud-oranges">🍊 0/30</div>
-  </div>
   <div id="topright">
     <div id="hud-time">11:00</div>
     <div id="hud-stars"></div>
+    <div id="hud-money">€ 0</div>
+    <div id="hud-oranges">🍊 0/30</div>
   </div>
   <div id="mission" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
   <div id="bust" class="hidden"><div>¡La policía te rodea! ¡Huye!</div><div class="bar"><i id="bust-fill"></i></div></div>
   <div id="toasts"></div>
   <div id="bigmsg"></div>
-  <div id="mapwrap"><canvas id="minimap" width="220" height="220"></canvas></div>
-  <div id="speedo" class="hidden"><b id="kmh">0</b> km/h<div class="bar"><i id="car-hp"></i></div></div>
-  <div id="needs">
+  <div id="radar">
+    <div id="mapwrap"><canvas id="minimap" width="260" height="170"></canvas></div>
+    <div id="needs">
+      <div class="need" title="Salud"><div class="bar health"><i id="n-health"></i></div></div>
+      <div class="need" title="Energía"><div class="bar energy"><i id="n-energy"></i></div></div>
+      <div class="need half" title="Hambre"><span>🍽</span><div class="bar"><i id="n-hunger"></i></div></div>
+      <div class="need half" title="Diversión"><span>🎉</span><div class="bar"><i id="n-fun"></i></div></div>
+    </div>
     <div class="mood"><span id="mood-icon">😊</span> <span id="pname">Tú</span></div>
-    <div class="need"><span>🍽️ Hambre</span><div class="bar"><i id="n-hunger"></i></div></div>
-    <div class="need"><span>⚡ Energía</span><div class="bar"><i id="n-energy"></i></div></div>
-    <div class="need"><span>🎉 Diversión</span><div class="bar"><i id="n-fun"></i></div></div>
-    <div class="need"><span>❤️ Salud</span><div class="bar"><i id="n-health"></i></div></div>
   </div>
+  <div id="speedo" class="hidden"><b id="kmh">0</b><small>km/h</small><div class="bar"><i id="car-hp"></i></div></div>
   <div id="touch" class="hidden">
     <div id="joy"><div id="knob"></div></div>
     <div id="tbtns">
@@ -64,7 +67,7 @@
       <div class="controls">
         <b>WASD</b> moverse/conducir · <b>Ratón</b> cámara (clic para capturar) · <b>Shift</b> correr · <b>Espacio</b> saltar / freno de mano<br>
         <b>E</b> entrar/salir del coche e interactuar · <b>G</b> saludar a la gente · <b>H</b> claxon<br>
-        <b>V</b> primera persona · <b>O</b> realista/dibujos · <b>U</b> ocultar interfaz · <b>Rueda</b> zoom · <b>P</b> pausa · <b>M</b> silenciar
+        <b>Q</b> calidad · <b>V</b> primera persona · <b>O</b> realista/dibujos · <b>U</b> ocultar interfaz · <b>Rueda</b> zoom · <b>P</b> pausa · <b>M</b> silenciar
       </div>
     </div>
   </div>
@@ -78,12 +81,13 @@
   💥 A las 14:00 hay <b>mascletà</b> y a medianoche fuegos artificiales en el Túria.<br>
   🥤 Recupera energía con orxata y diviértete en la playa.</div></div></div>
 
-<script src="lib/three.min.js"></script>
+<script src="lib/three-bundle.js"></script>
 <script src="data/valencia.js"></script>
 <script src="data/arbolado.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/roads.js"></script>
 <script src="js/realistic.js"></script>
+<script src="js/gfx.js"></script>
 <script src="js/world.js"></script>
 <script src="js/people.js"></script>
 <script src="js/cars.js"></script>

@@ -49,7 +49,7 @@ class OrthoMosaic {
 }
 
 // Inyecta en un MeshStandardMaterial la ortofoto proyectada desde arriba (varios niveles de detalle)
-function orthoProjected(mat, mosaics, enabled, amount = 1) {
+function orthoProjected(mat, mosaics, enabled, amount = 1, far = false) {
   mat.onBeforeCompile = (shader) => {
     mosaics.forEach((m, i) => { shader.uniforms['uOrtho' + i] = { value: m.texture }; shader.uniforms['uBounds' + i] = { value: m.bounds }; });
     shader.uniforms.uOrthoOn = enabled; shader.uniforms.uOrthoAmt = { value: amount };
@@ -63,9 +63,9 @@ function orthoProjected(mat, mosaics, enabled, amount = 1) {
         ortho = mix(ortho, texture2D(uOrtho${i}, vec2(uv.x, 1.0 - uv.y)).rgb, w); }`).join('');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vOrthoXZ;\nuniform float uOrthoOn;\nuniform float uOrthoAmt;\n${decl}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>\nvec3 ortho = vec3(0.42, 0.43, 0.40);${sample}\ndiffuseColor.rgb = mix(diffuseColor.rgb, ortho, uOrthoOn * uOrthoAmt);`);
+      .replace('#include <map_fragment>', `#include <map_fragment>\nvec3 ortho = vec3(0.42, 0.43, 0.40);${sample}\ndiffuseColor.rgb = mix(diffuseColor.rgb, ortho, uOrthoOn * uOrthoAmt${far ? ' * mix(0.22, 1.0, smoothstep(60.0, 300.0, distance(vOrthoXZ, cameraPosition.xz)))' : ''});`);
   };
-  mat.customProgramCacheKey = () => 'ortho-' + mosaics.length + '-' + (amount < 0.99 ? 'mix' : 'full');
+  mat.customProgramCacheKey = () => 'ortho-' + mosaics.length + '-' + (amount < 0.99 ? 'mix' : 'full') + (far ? '-far' : '');
 }
 
 // Fachadas: ventanas por planta, bajos comerciales, cornisas y luces de noche.
@@ -75,11 +75,12 @@ function facadeMaterial(night) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = night;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 facade;\nvarying vec2 vFacade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 facade;\nattribute float fheight;\nvarying vec2 vFacade;\nvarying float vH;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade; vH = fheight;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vFacade;
+varying float vH;
 uniform float uNight;
 float hash12(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float box(vec2 c, vec2 lo, vec2 hi, vec2 aa) { vec2 a = smoothstep(lo - aa, lo + aa, c) * (1.0 - smoothstep(hi - aa, hi + aa, c)); return a.x * a.y; }`)
@@ -104,15 +105,36 @@ float box(vec2 c, vec2 lo, vec2 hi, vec2 aa) { vec2 a = smoothstep(lo - aa, lo +
   float blindH = step(0.55, hash12(vec2(bay * 1.7, row * 2.3))) * hash12(vec2(bay, row * 3.1));
   float blind = win * step(0.86 - blindH * 0.56, cell.y);
   vec3 blindCol = mix(vec3(0.24, 0.36, 0.25), vec3(0.42, 0.30, 0.20), step(0.5, hash12(vec2(bay * 0.7, 3.0))));
+  // relieve: zócalo, cornisa, impostas entre plantas, alféizares y marcos
+  float yb = vFacade.y;
+  diffuseColor.rgb *= mix(1.0, 0.72, (1.0 - step(0.6, yb)) * (1.0 - plain));                       // zócalo
+  float corn = smoothstep(vH - 0.75, vH - 0.7, yb) * (1.0 - plain);
+  float cornSh = (smoothstep(vH - 1.05, vH - 1.0, yb) - corn) * (1.0 - plain);
+  diffuseColor.rgb *= 1.0 + 0.18 * corn - 0.35 * max(cornSh, 0.0);
+  float ledge = box(cell, vec2(-0.1, 0.955), vec2(1.1, 0.985), aa) * upper * lod, ledgeSh = box(cell, vec2(-0.1, 0.925), vec2(1.1, 0.955), aa) * upper * lod;
+  diffuseColor.rgb *= 1.0 + 0.12 * ledge - 0.22 * ledgeSh;
+  float frame = (box(cell, vec2(0.21, 0.27), vec2(0.79, 0.89), aa) - box(cell, vec2(0.24, 0.30), vec2(0.76, 0.86), aa)) * upper * lod;
+  float sill = box(cell, vec2(0.19, 0.24), vec2(0.81, 0.29), aa) * upper * lod;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), max(frame * 0.85, sill));
+  // hueco de la ventana: sombra del dintel y de la jamba
+  float recess = smoothstep(0.86, 0.70, cell.y) * 0.45 + 0.55; recess *= mix(0.7, 1.0, smoothstep(0.24, 0.34, cell.x));
+  glass *= recess;
+  // rótulos de los bajos comerciales
+  float hasSign = step(0.6, hash12(vec2(bay * 0.71, 11.0)));
+  float signB = box(cell, vec2(0.06, 0.82), vec2(0.94, 0.95), aa) * (1.0 - upper) * lod * hasSign;
+  vec3 signCol = 0.5 + 0.5 * cos(6.2832 * (hash12(vec2(bay, 5.0)) + vec3(0.0, 0.33, 0.67)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, signCol * 0.55 + 0.1, signB);
   diffuseColor.rgb = mix(diffuseColor.rgb, glass, win * 0.9);
   diffuseColor.rgb = mix(diffuseColor.rgb, blindCol, blind * 0.85);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.10, 0.10), balcony * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.12, 0.12), shop * 0.75);
   float vWin = win * (1.0 - blind);
-  float vLit = (step(0.72, rnd) * (vWin + shop * 0.8) + (1.0 - lod) * 0.10 * (1.0 - plain));`)
+  float vLit = (step(0.72, rnd) * (vWin + shop * 0.8) + (1.0 - lod) * 0.10 * (1.0 - plain));
+  float vSign = signB;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.15, vWin);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += signCol * vSign * uNight * 1.6;
   totalEmissiveRadiance += mix(vec3(1.0, 0.74, 0.42), vec3(0.85, 0.9, 1.0), step(0.86, rnd)) * vLit * uNight * (0.55 + 0.5 * hash12(vec2(row, bay * 1.3)));`);
   };
   mat.customProgramCacheKey = () => 'facade';
