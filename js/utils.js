@@ -135,6 +135,11 @@ const Sfx = {
       const f3 = this.ctx.createBiquadFilter(); f3.type = 'lowpass'; f3.frequency.value = 600;
       this.seaGain = this.ctx.createGain(); this.seaGain.gain.value = 0;
       src.connect(f3); f3.connect(this.seaGain); this.seaGain.connect(this.master); src.start();
+      // rumor de ciudad (tráfico lejano)
+      const src2 = this.ctx.createBufferSource(); src2.buffer = buf; src2.loop = true;
+      const f4 = this.ctx.createBiquadFilter(); f4.type = 'bandpass'; f4.frequency.value = 180; f4.Q.value = 0.7;
+      this.cityGain = this.ctx.createGain(); this.cityGain.gain.value = 0.05;
+      src2.connect(f4); f4.connect(this.cityGain); this.cityGain.connect(this.master); src2.start(0, 0.7);
     } catch (e) { this.ctx = null; }
   },
   toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.35; return this.muted; },
@@ -175,5 +180,7 @@ const Sfx = {
     this.sirGain.gain.setTargetAtTime(on ? 0.035 : 0, t, 0.2);
     this.sirOsc.frequency.setTargetAtTime(650 + 250 * Math.sin(time * 4), t, 0.05);
   },
+  setCity(v) { if (this.ctx && this.cityGain) this.cityGain.gain.setTargetAtTime(v, this.ctx.currentTime, 1); },
+  birds() { for (let i = 0; i < 3; i++) this.tone(rand(2200, 3400), 0.06, 'sine', 0.025, rand(-400, 600), i * 0.09); },
   setSea(v) { if (this.ctx) this.seaGain.gain.setTargetAtTime(v * 0.25, this.ctx.currentTime, 0.5); },
 };

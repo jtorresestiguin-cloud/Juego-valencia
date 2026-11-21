@@ -69,7 +69,8 @@ class Car {
     if (!lightMat) lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     const g = carGeometry(type, this.color);
     this.mesh = new THREE.Group();
-    this.body = new THREE.Mesh(g.body, MAT.vc); this.body.castShadow = true; this.body.receiveShadow = true;
+    if (!MAT.carPaint) MAT.carPaint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.25 });
+    this.body = new THREE.Mesh(g.body, MAT.carPaint); this.body.castShadow = true; this.body.receiveShadow = true;
     this.mesh.add(this.body, new THREE.Mesh(g.lights, lightMat));
     if (type === 'police') {
       this.sirenA = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: '#550000' }));

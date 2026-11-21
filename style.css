@@ -85,3 +85,5 @@ h2 { margin: 18px 0 8px; }
 
 #osm { position: fixed; right: 6px; bottom: 2px; font-size: 10px; color: rgba(255,255,255,.8); text-shadow: 0 1px 2px #000; z-index: 5; }
 #osm a { color: inherit; }
+
+#hud.cinema > *:not(#prompt):not(#bigmsg):not(#bust):not(#mission) { display: none !important; }

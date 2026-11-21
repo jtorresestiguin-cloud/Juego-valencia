@@ -87,6 +87,10 @@ function zoneName(x, z) { let b = ZONES[0], bd = 1e18; for (const q of ZONES) { 
 
 // ---------- Materiales ----------
 const MAT = {}; let litTexture;
+// Estado del modo realista (compartido con game.js)
+const REAL = { night: { value: 0 }, orthoOn: { value: 1 }, mosaics: [] };
+// Colores de fachada habituales en València (paleta del Gemelo Digital): crema, ocre, blanco roto, teja, gris piedra
+const FACADE_PALETTE = [[0.92, 0.86, 0.74], [0.86, 0.72, 0.54], [0.95, 0.93, 0.88], [0.80, 0.60, 0.46], [0.80, 0.79, 0.76], [0.90, 0.80, 0.66], [0.72, 0.68, 0.62], [0.96, 0.93, 0.84]];
 const FACADE_COLORS = ['#f2d7a7', '#e9b48a', '#f4e1c1', '#d9a07b', '#f0c9c0', '#cfe0d8', '#f3e6a1', '#e8cfa8', '#c9d6e8', '#f6efe2', '#e7a98f', '#d7c4e0', '#ece6da', '#e3d3b8'];
 function initMaterials() {
   const L = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
@@ -94,9 +98,8 @@ function initMaterials() {
   MAT.brick = L('#c47a50'); MAT.plaza = L('#e6d6c4'); MAT.dark = L('#2d3436'); MAT.blueTile = L('#2f6fb8'); MAT.glass = L('#2b4a6a'); MAT.sand = L('#efd9a2');
   MAT.water = new THREE.MeshLambertMaterial({ color: '#3aa8dc', transparent: true, opacity: 0.85 });
   MAT.vc = new THREE.MeshLambertMaterial({ vertexColors: true });
-  MAT.veg = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   MAT.vcWhite = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  MAT.ground = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  MAT.ground = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   MAT.lampHead = new THREE.MeshLambertMaterial({ color: '#fff4cf', emissive: '#ffd27a', emissiveIntensity: 0 });
   MAT.mark = new THREE.MeshBasicMaterial({ color: '#f2f2f2', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   litTexture = canvasTex(256, 256, (ctx) => {
@@ -105,9 +108,16 @@ function initMaterials() {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 8, 8);
   }, true);
   const facadeTex = canvasTex(256, 256, (ctx) => drawFacade(ctx, '#ffffff'), true);
-  MAT.facade = new THREE.MeshLambertMaterial({ map: facadeTex, vertexColors: true, emissive: '#ffffff', emissiveMap: litTexture, emissiveIntensity: 0 });
-  MAT.facades = [MAT.facade];
-  MAT.roofVC = new THREE.MeshLambertMaterial({ vertexColors: true });
+  MAT.facadeStyl = new THREE.MeshLambertMaterial({ map: facadeTex, vertexColors: true, emissive: '#ffffff', emissiveMap: litTexture, emissiveIntensity: 0 });
+  MAT.facades = [MAT.facadeStyl];
+  REAL.mosaics = [new OrthoMosaic(15, 8), new OrthoMosaic(17, 10), new OrthoMosaic(19, 10)];
+  MAT.facade = facadeMaterial(REAL.night);
+  MAT.roofVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }); orthoProjected(MAT.roofVC, REAL.mosaics, REAL.orthoOn);
+  MAT.base = new THREE.MeshStandardMaterial({ color: '#cfc7b8', roughness: 1, metalness: 0 }); orthoProjected(MAT.base, REAL.mosaics, REAL.orthoOn);
+  orthoProjected(MAT.ground, REAL.mosaics, REAL.orthoOn, 0.7);
+  MAT.veg = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+  MAT.trunk = new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 0.95 });
+  MAT.crown = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
 }
 function drawFacade(ctx, wall) {
   ctx.fillStyle = wall; ctx.fillRect(0, 0, 256, 256);
@@ -191,12 +201,12 @@ function ribbon(b, pts, w, y, col) { // calle: tiras + discos en las uniones
   }
 }
 function signedArea(r) { let a = 0; const n = r.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]; } return a / 2; }
-function bufToGeo(b) {
+function bufToGeo(b, uvName = 'uv') {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
-  if (b.u.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
+  if (b.u.length) g.setAttribute(uvName, new THREE.Float32BufferAttribute(b.u, 2));
   g.computeBoundingSphere(); return g;
 }
 
@@ -206,14 +216,14 @@ function buildWorld(scene, onProgress) {
   initMaterials(); initGeometries();
   const inst = new Instancer();
   const root = new THREE.Group(); scene.add(root);
-  const world = { root, labels: [], chunks: [] };
+  const world = { root, labels: [], chunks: [], groundMeshes: [], wallMeshes: [] };
   const chunks = new Map();
   const chunk = (x, z) => { const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); let c = chunks.get(k); if (!c) { c = { walls: makeBuf(), roofs: makeBuf(), ground: makeBuf() }; chunks.set(k, c); } return c; };
   const C = (h) => new THREE.Color(h);
   const ckey = (x, z) => Math.floor(x / 500) + ',' + Math.floor(z / 500);
 
   // Suelo base (aceras/pavimento)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(BOUNDS.x1 - BOUNDS.x0 + 6000, BOUNDS.z1 - BOUNDS.z0 + 6000), new THREE.MeshLambertMaterial({ color: '#cfc7b8' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(BOUNDS.x1 - BOUNDS.x0 + 6000, BOUNDS.z1 - BOUNDS.z0 + 6000), MAT.base);
   ground.rotation.x = -Math.PI / 2; ground.position.set((BOUNDS.x0 + BOUNDS.x1) / 2, 0, (BOUNDS.z0 + BOUNDS.z1) / 2); ground.receiveShadow = true; root.add(ground);
 
   // ---- Monumentos propios: zonas donde se quitan los edificios de OSM ----
@@ -252,14 +262,14 @@ function buildWorld(scene, onProgress) {
     let wall;
     if (kind === 2 || kind === 4) wall = C('#d8c39a').offsetHSL(0, 0, (rnd() - 0.5) * 0.06);
     else if (kind === 3) wall = C('#c98a5a');
-    else wall = C(FACADE_COLORS[Math.floor(rnd() * FACADE_COLORS.length)]);
+    else { const f = FACADE_PALETTE[Math.floor(rnd() * FACADE_PALETTE.length)]; wall = new THREE.Color().setRGB(f[0], f[1], f[2], THREE.SRGBColorSpace); }
     const windows = kind === 0 && h > 4;
     let u = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2], az = r[i * 2 + 1], bx = r[j * 2], bz = r[j * 2 + 1];
       const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue;
       const nx = dz / l, nz = -dx / l;
-      const u0 = windows ? u / 16 : 0.005, u1 = windows ? (u + l) / 16 : 0.005, v1 = windows ? h / 16 : 0.005, v0 = windows ? 0 : 0.005;
+      const u0 = u, u1 = u + l, v1 = windows ? h : -100, v0 = windows ? 0 : -100;
       const V = (x, y, z, uu, vv) => pushV(ch.walls, x, y, z, nx, 0, nz, wall, uu, vv);
       V(ax, 0, az, u0, v0); V(bx, h, bz, u1, v1); V(bx, 0, bz, u1, v0);
       V(ax, 0, az, u0, v0); V(ax, h, az, u0, v1); V(bx, h, bz, u1, v1);
@@ -311,27 +321,32 @@ function buildWorld(scene, onProgress) {
   // ---- Mar (desde la línea de costa) ----
   buildSea(world, root);
 
-  // ---- Árboles ----
-  let nTrees = 0;
-  for (let i = 0; i < D.t.length; i += 3) {
-    const k = D.t[i], x = D.t[i + 1] / 10, z = D.t[i + 2] / 10;
-    if (excluded(x, z) && dist2(x, z, L.gulliver.x, L.gulliver.z) < 2025) continue;
-    const g = k === 1 ? GEO.palm : k === 2 ? GEO.orangeTree : GEO.tree;
-    inst.add(g, MAT.veg, M(x, 0, z, 0, (i * 7.13) % TAU, 0, 1, 0.85 + (i % 7) * 0.05, 1), null, true, ckey(x, z)); nTrees++;
-    if (nTrees > 25000) break;
-  }
-  // rellenar parques con árboles si hay pocos mapeados
-  const treeGrid = new Set(); for (let i = 0; i < D.t.length; i += 3) treeGrid.add(Math.floor(D.t[i + 1] / 300) + ',' + Math.floor(D.t[i + 2] / 300));
-  for (const a of D.g) {
-    const r = dm(a), n = r.length / 2; if (n < 3) continue;
-    const area = Math.abs(signedArea(r)); if (area < 400) continue;
-    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (let i = 0; i < n; i++) { minX = Math.min(minX, r[i * 2]); maxX = Math.max(maxX, r[i * 2]); minZ = Math.min(minZ, r[i * 2 + 1]); maxZ = Math.max(maxZ, r[i * 2 + 1]); }
-    const want = Math.min(400, area / 260);
-    for (let t = 0, got = 0; t < want * 3 && got < want; t++) {
-      const x = minX + rnd() * (maxX - minX), z = minZ + rnd() * (maxZ - minZ);
-      if (!pip(x, z, r) || treeGrid.has(Math.floor(x / 30) + ',' + Math.floor(z / 30)) || excluded(x, z)) continue;
-      const g = rnd() < 0.3 ? GEO.palm : rnd() < 0.35 ? GEO.orangeTree : GEO.tree;
-      inst.add(g, MAT.veg, M(x, 0.08, z, 0, rnd() * TAU, 0), null, true, ckey(x, z)); got++;
+  // ---- Árboles: inventario municipal (altura, copa y tipo reales), como en el Gemelo Digital ----
+  const TREES = window.VLC_TREES;
+  const nearLandmark = (x, z) => excluded(x, z) && dist2(x, z, L.gulliver.x, L.gulliver.z) > 2025;
+  if (TREES && TREES.length) {
+    GEO.trunk = new THREE.CylinderGeometry(0.5, 0.65, 1, 5, 1, true).translate(0, 0.5, 0);
+    GEO.crownBroad = new THREE.IcosahedronGeometry(0.5, 0);
+    GEO.crownConifer = new THREE.ConeGeometry(0.5, 1, 6);
+    const col = new THREE.Color();
+    for (let i = 0; i < TREES.length; i += 5) {
+      const kind = TREES[i], h = TREES[i + 1] / 10, cr = TREES[i + 2] / 10, x = TREES[i + 3] / 10, z = TREES[i + 4] / 10, k = i / 5;
+      if (nearLandmark(x, z) || buildingHeightAt(x, z) > 0) continue;
+      const ck = ckey(x, z), rot = (k * 2.399) % TAU;
+      if (kind === 2) { const sc = h / 9.5; inst.add(GEO.palm, MAT.veg, M(x, 0, z, 0, rot, 0, Math.max(0.6, cr / 4.5), sc, Math.max(0.6, cr / 4.5)), null, true, ck); continue; }
+      if (kind === 3) { const sc = Math.max(0.8, h / 3.4); inst.add(GEO.orangeTree, MAT.veg, M(x, 0, z, 0, rot, 0, sc, sc, sc), null, true, ck); continue; }
+      const trunkH = h * (kind === 1 ? 0.18 : 0.38), trunkR = 0.12 + h * 0.012;
+      inst.add(GEO.trunk, MAT.trunk, M(x, 0, z, 0, 0, 0, trunkR, trunkH, trunkR), null, true, ck);
+      const crownH = Math.max(1.5, h - trunkH), hue = (kind === 1 ? 0.30 : 0.27) + ((k * 0.618) % 1) * 0.04;
+      col.setHSL(hue, 0.42, 0.20 + ((k * 0.37) % 1) * 0.08);
+      inst.add(kind === 1 ? GEO.crownConifer : GEO.crownBroad, MAT.crown, M(x, trunkH + crownH * 0.5, z, 0, rot, 0, cr, crownH, cr), col.clone(), true, ck);
+    }
+  } else {
+    for (let i = 0; i < D.t.length; i += 3) {
+      const k = D.t[i], x = D.t[i + 1] / 10, z = D.t[i + 2] / 10;
+      if (nearLandmark(x, z)) continue;
+      const g = k === 1 ? GEO.palm : k === 2 ? GEO.orangeTree : GEO.tree;
+      inst.add(g, MAT.veg, M(x, 0, z, 0, (i * 7.13) % TAU, 0, 1, 0.85 + (i % 7) * 0.05, 1), null, true, ckey(x, z));
     }
   }
 
@@ -388,13 +403,14 @@ function buildWorld(scene, onProgress) {
   // ---- Generar mallas por trozos ----
   for (const c of chunks.values()) {
     const g = new THREE.Group();
-    if (c.walls.p.length) { const m = new THREE.Mesh(bufToGeo(c.walls), MAT.facade); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    if (c.walls.p.length) { const m = new THREE.Mesh(bufToGeo(c.walls, 'facade'), MAT.facade); world.wallMeshes.push(m); m.castShadow = true; m.receiveShadow = true; g.add(m); }
     if (c.roofs.p.length) { const m = new THREE.Mesh(bufToGeo(c.roofs), MAT.roofVC); m.receiveShadow = true; m.castShadow = true; g.add(m); }
-    if (c.ground.p.length) { const m = new THREE.Mesh(bufToGeo(c.ground), MAT.ground); m.receiveShadow = true; g.add(m); }
+    if (c.ground.p.length) { const m = new THREE.Mesh(bufToGeo(c.ground), MAT.ground); m.receiveShadow = true; g.add(m); world.groundMeshes.push(m); }
     root.add(g); world.chunks.push(g);
   }
   const ims = inst.build(root);
   world.instanced = ims; for (const im of ims) world.chunks.push(im);
+  world.dashMeshes = ims.filter(im => im.geometry === GEO.dash);
 
   // ---- Cielo: montañas, nubes, estrellas ----
   for (let k = 0; k < 14; k++) {
@@ -455,8 +471,8 @@ function buildSea(world, root) {
   const sx = best[0], sz = best[1], ex = best[best.length - 2], ez = best[best.length - 1], far = 6000;
   const poly = best.slice();
   poly.push(ex, ez - far, Math.max(ex, sx) + far, ez - far, Math.max(ex, sx) + far, sz + far, sx, sz + far);
-  world.seaPoly = poly; const b = makeBuf(); flatPoly(b, poly, 0.06, new THREE.Color('#1e8fc6'));
-  const sea = new THREE.Mesh(bufToGeo(b), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  world.seaPoly = poly; const b = makeBuf(); flatPoly(b, poly, 0.06, new THREE.Color('#1b6f9c'));
+  const sea = new THREE.Mesh(bufToGeo(b), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
   sea.receiveShadow = true; root.add(sea); world.sea = sea;
   // espuma en la orilla
   const fb = makeBuf(); ribbon(fb, best, 2.5, 0.09, new THREE.Color('#ffffff'));
@@ -519,7 +535,6 @@ function buildArts(root, L, ang, label) {
   const shadow = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
   // Hemisfèric (el "ojo") con su estanque
   const h = grp(L.hemisferic);
-  const pool = new THREE.Mesh(new THREE.BoxGeometry(170, 0.2, 80), MAT.water); pool.position.y = 0.15; h.add(pool);
   const shell = shadow(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 16, 0, TAU, 0, Math.PI / 2), MAT.white)); shell.scale.set(55, 24, 28); h.add(shell);
   const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 16, 0, TAU, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#7fb6d9', transparent: true, opacity: 0.7 })); glass.scale.set(56.5, 17, 29.5); h.add(glass);
   const pupil = shadow(new THREE.Mesh(new THREE.SphereGeometry(13, 24, 16), MAT.white)); pupil.position.y = 9; h.add(pupil);

@@ -2,13 +2,13 @@
 // ---------- Bucle principal, jugador, policía, misiones y HUD ----------
 (function () {
   const $ = (id) => document.getElementById(id);
-  let renderer, scene, camera, world, sun, hemi, headlight;
+  let renderer, scene, camera, world, sun, hemi, headlight, sky, realistic = true;
   const keys = {}, pressed = {};
   let started = false, paused = false;
   const peds = [], cars = [], police = [], oranges = [];
   let player, playerLook;
   const cam = { yaw: Math.PI, pitch: 0.32, zoom: 1, lastMouse: 0, shake: 0, drag: false };
-  let gameTime = 11.0; const HOUR_SECONDS = 30;
+  let gameTime = (() => { const h = madridHourNow(); return h > 6.5 && h < 21 ? h : 11; })(); const HOUR_SECONDS = 30;
   let mission = null;
   const S = { money: 150, wanted: 0, seenT: 0, crimeCd: 0, bustT: 0, mascleta: 0, nitFoc: 0, fallaBurn: 0, fallaBurned: false, got: [], bigT: 0, warnT: 0 };
   const markers = {};
@@ -71,15 +71,17 @@
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     scene = new THREE.Scene();
-    scene.background = new THREE.Color('#87c8f0'); scene.fog = new THREE.Fog('#87c8f0', 280, 1300);
+    scene.background = new THREE.Color('#87c8f0'); scene.fog = new THREE.Fog('#cfdbe6', 320, 1900);
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 6000);
-    hemi = new THREE.HemisphereLight('#e3f2ff', '#8a7660', 1.2); scene.add(hemi);
+    hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6250, 0.9); scene.add(hemi);
+    sky = makeSky(); scene.add(sky);
     sun = new THREE.DirectionalLight('#fff3df', 2.4); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 600 });
-    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
+    Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 900 });
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.3;
     scene.add(sun, sun.target);
 
     initPeopleMaterial();
@@ -122,6 +124,7 @@
     markers.dest = makeMarker('#2ecc71', 0, 0); markers.dest.visible = false;
 
     buildMinimap();
+    for (const m of REAL.mosaics) m.center(POI.spawn.x, POI.spawn.z);
     bindInput();
     window.addEventListener('resize', onResize);
     $('loading').classList.add('hidden'); $('cas').classList.remove('hidden');
@@ -238,7 +241,7 @@
     window.addEventListener('mousemove', (e) => {
       if (!started) return;
       if (document.pointerLockElement === canvas || cam.drag) {
-        cam.yaw -= e.movementX * 0.0026; cam.pitch = clamp(cam.pitch + e.movementY * 0.002, -0.15, 1.25); cam.lastMouse = performance.now();
+        cam.yaw -= e.movementX * 0.0026; cam.pitch = clamp(cam.pitch + e.movementY * 0.002, cam.fp ? -1.1 : -0.15, cam.fp ? 1.6 : 1.25); cam.lastMouse = performance.now();
       }
     });
     window.addEventListener('wheel', (e) => { cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.5, 2.2); }, { passive: true });
@@ -659,23 +662,42 @@
 
   // ===== Ciclo día / noche =====
   const cNight = new THREE.Color('#0b1030'), cDay = new THREE.Color('#87c8f0'), cSet = new THREE.Color('#f6a26b'), tmpC = new THREE.Color();
+  // Sol en su posición real (día de hoy en València a la hora del juego), luz y niebla como el Gemelo Digital
+  const _skyTop = new THREE.Color(), _fog = new THREE.Color(), _dir = new THREE.Vector3(), _today = new Date();
   function updateSky() {
-    const t = gameTime % 24, ang = (t - 6) / 12 * Math.PI, elev = Math.sin(ang);
-    const day = smoothstep(-0.12, 0.25, elev), sunset = clamp(1 - Math.abs(elev - 0.05) / 0.3, 0, 1);
-    tmpC.copy(cNight).lerp(cDay, day).lerp(cSet, sunset * 0.55);
-    scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
-    const p = player.inCar || player;
-    const dir = elev > -0.05 ? new THREE.Vector3(Math.cos(ang), Math.max(0.15, elev), 0.35) : new THREE.Vector3(-Math.cos(ang), Math.max(0.3, -elev), -0.3);
-    dir.normalize();
-    sun.position.set(p.x + dir.x * 250, dir.y * 250, p.z + dir.z * 250); sun.target.position.set(p.x, 0, p.z);
-    sun.intensity = elev > -0.05 ? 0.3 + 2.4 * day : 0.35;
-    sun.color.set(elev > -0.05 ? '#fff3df' : '#9db4ff').lerp(cSet, sunset * 0.5);
-    hemi.intensity = 0.35 + 0.95 * day;
-    const night = 1 - day;
+    const t = gameTime % 24, { altitude, azimuth } = sunPosition(madridLocalToDate(_today, t), 39.4744, -0.3758);
+    const alt = altitude * Math.PI / 180, az = azimuth * Math.PI / 180;
+    _dir.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
+    const day = smoothstep(-6, 10, altitude), golden = day > 0 ? 1 - smoothstep(0, 18, altitude) : 0, night = 1 - day;
+    const l = altitude > -3 ? _dir.clone() : new THREE.Vector3(-_dir.x, Math.max(0.4, -_dir.y), -_dir.z);
+    l.y = Math.max(l.y, 0.09); l.normalize();
+    const p = camTarget.lengthSq() ? camTarget : (player.inCar || player);
+    sun.position.set(p.x + l.x * 400, l.y * 400, p.z + l.z * 400); sun.target.position.set(p.x, 0, p.z);
+    if (altitude > -3) { sun.intensity = 0.15 + 2.8 * day; sun.color.setRGB(1, 0.93 - 0.25 * golden, 0.85 - 0.45 * golden); }
+    else { sun.intensity = 0.22; sun.color.set('#9db4ff'); }
+    hemi.intensity = 0.18 + 0.75 * day;
+    _fog.setRGB(0.80 * day + 0.06, 0.86 * day + 0.08, 0.92 * day + 0.14);
+    if (golden > 0.6 && day > 0) _fog.lerp(new THREE.Color(0.95, 0.72, 0.52), (golden - 0.6) * 1.5);
+    scene.fog.color.copy(_fog); scene.background.copy(_fog);
+    _skyTop.setRGB(0.30 * day + 0.02, 0.50 * day + 0.04, 0.85 * day + 0.10);
+    const su = sky.material.uniforms; su.uTop.value.copy(_skyTop); su.uHorizon.value.copy(_fog); su.uSunDir.value.copy(_dir);
+    su.uSunVis.value = smoothstep(-2, 2, altitude); su.uSunCol.value.setRGB(1, 0.9 - 0.3 * golden, 0.75 - 0.4 * golden);
+    sky.position.copy(camera.position);
+    REAL.night.value = night;
     for (const m of MAT.facades) m.emissiveIntensity = night * 0.85;
-    MAT.lampHead.emissiveIntensity = night * 2.5;
-    world.stars.material.opacity = night;
-    renderer.toneMappingExposure = 1;
+    MAT.lampHead.emissiveIntensity = night * 3;
+    world.stars.material.opacity = night; world.stars.position.copy(camera.position);
+    renderer.toneMappingExposure = 1.05 + night * 0.25;
+  }
+  // Modo realista (ortofoto + fachadas del gemelo) o modo estilizado (dibujos)
+  function setRealistic(on, quiet) {
+    realistic = on; REAL.orthoOn.value = on ? 1 : 0;
+    for (const m of world.dashMeshes || []) m.visible = !on;
+    for (const m of world.wallMeshes) {
+      if (!on && !m.geometry.attributes.uv) { const f = m.geometry.attributes.facade.array, uv = new Float32Array(f.length); for (let i = 0; i < f.length; i += 2) { const plain = f[i + 1] < -50; uv[i] = plain ? 0.005 : f[i] / 16; uv[i + 1] = plain ? 0.005 : f[i + 1] / 16; } m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+      m.material = on ? MAT.facade : MAT.facadeStyl;
+    }
+    if (!quiet) toast(on ? '🛰️ Modo realista (ortofoto PNOA del IGN, como el gemelo digital)' : '🎨 Modo dibujos');
   }
 
   // ===== Actualización del jugador a pie =====
@@ -881,6 +903,22 @@
   const camTarget = new THREE.Vector3();
   function updateCamera(dt) {
     const c = player.inCar;
+    if (cam.fp) { // primera persona
+      let ex, ey, ez, yaw = cam.yaw, pitch = cam.pitch - 0.25;
+      if (c) {
+        const sx = Math.cos(c.heading) * 0.42, sz = -Math.sin(c.heading) * 0.42;
+        ex = c.x + sx - c.fx * 0.2; ey = c.y + (c.type === 'bus' ? 2.6 : c.type === 'van' ? 2.0 : 1.25); ez = c.z + sz - c.fz * 0.2;
+        if (performance.now() - cam.lastMouse > 1200) { cam.yaw = lerpAngle(cam.yaw, c.heading + Math.PI, dt * 4); cam.pitch = lerp(cam.pitch, 0.3, dt * 2); }
+      } else {
+        const bob = player.speedNow > 0.5 ? Math.sin(performance.now() / (player.speedNow > 5 ? 90 : 150)) * 0.04 : 0;
+        ex = player.x - Math.sin(yaw) * 0.15; ey = player.y + 1.62 + bob; ez = player.z - Math.cos(yaw) * 0.15;
+      }
+      camTarget.set(ex, ey, ez);
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(ex - Math.sin(yaw) * Math.cos(pitch) * 10, ey - Math.sin(pitch) * 10, ez - Math.cos(yaw) * Math.cos(pitch) * 10);
+      if (cam.shake > 0) { camera.position.x += rand(-0.3, 0.3) * cam.shake; cam.shake = Math.max(0, cam.shake - dt * 1.5); }
+      return;
+    }
     let tx, ty, tz, dist;
     if (c) {
       tx = c.x; ty = c.y + c.def.h + 0.8; tz = c.z; dist = (c.type === 'bus' ? 17 : 10) * cam.zoom;
@@ -908,14 +946,23 @@
   // ===== Bucle =====
   let last = performance.now(), saveT = 0, lowNeedT = 0, beachT = 0, onBeach = false;
   const TURIA_PTS = [ll(39.4790, -0.3830), ll(39.4775, -0.3700), ll(39.4730, -0.3640), ll(39.4660, -0.3610), ll(39.4600, -0.3580)];
+  let orthoCheckT = performance.now();
+  function orthoCheck() { // sin conexión con el IGN: pasar al modo dibujos
+    if (!realistic || orthoCheckT === 0 || performance.now() - orthoCheckT < 12000) return;
+    orthoCheckT = 0; const ok = REAL.mosaics.reduce((a, m) => a + m.ok, 0), fail = REAL.mosaics.reduce((a, m) => a + m.fail, 0);
+    if (ok === 0 && fail > 0) { setRealistic(false, true); toast('Sin conexión con la ortofoto del IGN: modo dibujos (pulsa O para reintentar)'); }
+  }
   function updateChunks() {
-    const cp = camera.position, R = 1500;
+    const cp = camera.position, R = 1900;
     for (const g of world.chunks) { let sph; if (g.isInstancedMesh) sph = g.boundingSphere; else { const m = g.children[0]; if (!m) continue; sph = m.geometry.boundingSphere; } if (sph) g.visible = cp.distanceTo(sph.center) - sph.radius < R; }
   }
   function loop() {
     const now = performance.now(); let dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (pressed.KeyP || pressed.Escape) { if (started && (pressed.KeyP || !paused)) { paused = !paused; $('pause').classList.toggle('hidden', !paused); if (paused && document.exitPointerLock) document.exitPointerLock(); } }
     if (pressed.KeyM) toast(Sfx.toggleMute() ? '🔇 Sonido desactivado' : '🔊 Sonido activado');
+    if (started && pressed.KeyV) { cam.fp = !cam.fp; cam.pitch = cam.fp ? 0.25 : 0.32; toast(cam.fp ? '👁️ Primera persona' : '🎥 Tercera persona'); }
+    if (started && pressed.KeyO) setRealistic(!realistic);
+    if (started && pressed.KeyU) { $('hud').classList.toggle('cinema'); }
     if (!started) { // vista de "crea tu personaje"
       const t = now / 1000;
       player.person.root.position.set(player.x, 0.3, player.z); player.person.root.rotation.y = Math.sin(t * 0.5) * 0.5;
@@ -978,7 +1025,7 @@
     player.energy = Math.max(0, player.energy - dt * 0.12);
     player.fun = Math.max(0, player.fun - dt * 0.15);
     beachT -= dt;
-    if (beachT <= 0) { beachT = 0.5; onBeach = !player.inCar && world.beachRings.some(r => pip(player.x, player.z, r)); Sfx.setSea(clamp(1 - distToCoast(world, player.x, player.z) / 150, 0, 1)); updateChunks(); }
+    if (beachT <= 0) { beachT = 0.5; for (const m of REAL.mosaics) m.center(camTarget.x, camTarget.z); orthoCheck(); onBeach = !player.inCar && world.beachRings.some(r => pip(player.x, player.z, r)); Sfx.setSea(clamp(1 - distToCoast(world, player.x, player.z) / 150, 0, 1)); updateChunks(); }
     if (onBeach) player.fun = Math.min(100, player.fun + dt * 2.5);
     if (player.hunger <= 0) player.health -= dt * 1.2;
     else if (player.health < 100) player.health = Math.min(100, player.health + dt * 0.8);
@@ -1000,6 +1047,7 @@
     updateSky(); updateWorldAnim(dt);
     fx.update(dt); smoke.update(dt);
     updateCamera(dt);
+    if (!player.inCar) player.person.root.visible = !cam.fp; player.indicator.visible = !cam.fp;
     if (window.__dbgCam) { const d = window.__dbgCam; camera.position.set(d[0], d[1], d[2]); camera.lookAt(d[3], d[4], d[5]); updateChunks(); }
     Bubbles.update(dt, camera);
     updateHUD(dt); drawMinimap();
@@ -1023,7 +1071,7 @@
   window.addEventListener('load', () => setTimeout(() => {
     try { init(); } catch (e) { console.error(e); $('loading').textContent = 'Error al cargar: ' + e.message; }
   }, 50));
-  window.__poi = POI;
+  window.__poi = POI; window.__real = REAL;
   window.__setCam = (y, p) => { cam.yaw = y; cam.pitch = p; cam.lastMouse = performance.now() + 1e6; };
   window.__game = { get player() { return player; }, get S() { return S; }, get cars() { return cars; }, get peds() { return peds; }, setTime: (h) => { gameTime = h; }, get camera() { return camera; }, get renderer() { return renderer; } };
 })();

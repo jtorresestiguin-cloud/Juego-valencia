@@ -23,9 +23,21 @@ python3 -m http.server 8000   # y abre http://localhost:8000
 | G | Saludar a la gente |
 | H | Claxon |
 | Rueda | Zoom |
+| V | Primera persona (a pie y al volante) |
+| O | Modo realista (gemelo digital) / modo dibujos |
+| U | Ocultar la interfaz (modo cine) |
 | P | Pausa · M silenciar |
 
 En móvil/tablet aparecen un joystick y botones táctiles.
+
+## Aspecto realista (como el Gemelo Digital VLC)
+
+El juego usa el mismo motor visual que el modo *Realista* del [Gemelo Digital VLC](https://github.com/jtorresestiguin-cloud/Gemelo-digital-VLC):
+
+- **Ortofoto PNOA del IGN** (hasta ~25 cm/píxel) proyectada sobre el suelo y los tejados, en tres niveles de detalle que siguen al jugador. Se descarga en directo del IGN (sin clave); si no hay conexión, el juego pasa al modo dibujos.
+- **Fachadas** con ventanas por planta, bajos comerciales, balcones, persianas valencianas y luces encendidas de noche, con los colores de fachada habituales de València.
+- **Los 81.750 árboles del inventario municipal** de la zona, con su altura, copa y tipo (palmeras, coníferas, frondosas y naranjos).
+- **Sol en su posición real** sobre València para el día de hoy, cielo, niebla y luz dorada al amanecer y al atardecer, y tonos ACES. El reloj del juego empieza a la hora real de València.
 
 ## Qué hay en la ciudad
 
@@ -51,7 +63,7 @@ OVERPASS=https://maps.mail.ru/osm/tools/overpass/api/interpreter node tools/fetc
 node tools/fetch_osm.js /tmp/raw.json
 ```
 
-Datos del mapa © colaboradores de OpenStreetMap, disponibles bajo licencia [ODbL](https://www.openstreetmap.org/copyright).
+Datos del mapa © colaboradores de OpenStreetMap, disponibles bajo licencia [ODbL](https://www.openstreetmap.org/copyright). Ortofoto PNOA © [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0). Arbolado © Ajuntament de València (datos abiertos del Geoportal); se regenera con `node tools/fetch_trees.js`.
 
 ### Código
 
