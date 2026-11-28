@@ -21,12 +21,13 @@ function carSharedMats() {
   CAR_MATS.head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d0, emissiveIntensity: 0.6, roughness: 0.1 });
   CAR_MATS.tail = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.6, roughness: 0.2 });
   CAR_MATS.plate = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.5 });
+  if (TOON.on) { CAR_MATS.glass = new THREE.MeshStandardMaterial({ color: 0x8fd0f5 }); CAR_MATS.chrome = new THREE.MeshStandardMaterial({ color: 0xe8eef2 }); for (const k of Object.keys(CAR_MATS)) CAR_MATS[k] = toonMat(CAR_MATS[k]); }
   return CAR_MATS;
 }
 const _paintCache = new Map();
 function paintMat(color) {
   let m = _paintCache.get(color);
-  if (!m) { m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }); _paintCache.set(color, m); }
+  if (!m) { m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }); if (TOON.on) m = toonMat(m); _paintCache.set(color, m); }
   return m;
 }
 function extrudeProfile(pts, width, bevel = 0.07) {
@@ -126,6 +127,7 @@ class Car {
       this.driverMesh.position.set(type === 'bus' ? 0.6 : 0.4, type === 'bus' ? 2.3 : (type === 'van' ? 1.75 : type === 'sport' ? 1.0 : 1.18), type === 'bus' ? this.def.len / 2 - 1.2 : -0.15);
       this.mesh.add(this.driverMesh);
     }
+    toonify(this.mesh);
     scene.add(this.mesh);
     this.x = x; this.z = z; this.y = 0; this.heading = heading; this.speed = 0; this.steer = 0;
     this.mode = mode; this.hp = 100; this.stuck = 0; this.honkT = 0; this.waitT = 0; this.dead = false;

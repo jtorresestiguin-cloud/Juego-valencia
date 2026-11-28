@@ -1,6 +1,8 @@
 'use strict';
 // ---------- Utilidades generales ----------
 const TAU = Math.PI * 2;
+// Estilo visual: 'toon' (aventura de dibujos, por defecto) o 'real' (?estilo=realista)
+const STYLE = /estilo=real/.test(location.search) ? 'real' : 'toon';
 function rand(a, b) { return a + Math.random() * (b - a); }
 function randi(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }

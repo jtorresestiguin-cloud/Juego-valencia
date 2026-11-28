@@ -153,17 +153,21 @@ function initPost(renderer, scene, camera) {
   setQuality(GFX.quality, renderer);
 }
 function setQuality(q, renderer) {
-  GFX.quality = q; const p = GFX.post; if (!p) return;
+  GFX.quality = q;
+  if (TOON.on) { renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 1.5 : q === 'media' ? 1.15 : 1)); renderer.shadowMap.enabled = q !== 'baja'; resizeToon(renderer); return; }
+  const p = GFX.post; if (!p) return;
   p.ao.enabled = q === 'alta'; p.bloom.enabled = q !== 'baja'; p.smaa.enabled = q !== 'baja'; p.grade.enabled = q !== 'baja';
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 1.5 : q === 'media' ? 1.25 : 1));
   renderer.shadowMap.enabled = q !== 'baja';
   onPostResize(renderer);
 }
 function onPostResize(renderer) {
+  if (TOON.on) { resizeToon(renderer); return; }
   const p = GFX.post; if (!p) return; const w = window.innerWidth, h = window.innerHeight;
   p.comp.setPixelRatio(renderer.getPixelRatio()); p.comp.setSize(w, h);
 }
 function renderFrame(renderer, scene, camera, t) {
+  if (TOON.on) { if (TOON.post && GFX.quality !== 'baja') renderToon(renderer, scene, camera); else renderer.render(scene, camera); return; }
   if (GFX.post && GFX.quality !== 'baja') { GFX.post.grade.uniforms.uTime.value = t % 100; GFX.post.comp.render(); }
   else renderer.render(scene, camera);
 }
@@ -175,7 +179,7 @@ function leafTexture(kind) {
     ctx.clearRect(0, 0, 256, 256);
     if (kind === 'palm') { // hoja pinnada: nervio central y foliolos
       ctx.strokeStyle = '#6b7a3a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(128, 0); ctx.lineTo(128, 256); ctx.stroke();
-      for (let y = 6; y < 250; y += 7) { const w = 120 * Math.sin(Math.PI * y / 256) + 10; for (const s of [-1, 1]) { ctx.strokeStyle = `hsl(${78 + R() * 20},${40 + R() * 20}%,${24 + R() * 14}%)`; ctx.lineWidth = 3 + R() * 2; ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 + s * w * 0.5, y + 6, 128 + s * w, y + 22 + R() * 8); ctx.stroke(); } }
+      for (let y = 6; y < 250; y += 7) { const w = 120 * Math.sin(Math.PI * y / 256) + 10; for (const s of [-1, 1]) { ctx.strokeStyle = STYLE === 'toon' ? `hsl(${98 + R() * 22},${62 + R() * 18}%,${36 + R() * 14}%)` : `hsl(${78 + R() * 20},${40 + R() * 20}%,${24 + R() * 14}%)`; ctx.lineWidth = 3 + R() * 2; ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 + s * w * 0.5, y + 6, 128 + s * w, y + 22 + R() * 8); ctx.stroke(); } }
     } else {
       for (let i = 0; i < 900; i++) {
         const a = R() * TAU, r = Math.sqrt(R()) * 118, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * (kind === 'conifer' ? 1.0 : 0.9);

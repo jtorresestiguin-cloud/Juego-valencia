@@ -90,6 +90,9 @@ const MAT = {}; let litTexture;
 // Estado del modo realista (compartido con game.js)
 const REAL = { night: { value: 0 }, orthoOn: { value: 1 }, mosaics: [] };
 // Colores de fachada habituales en València (paleta del Gemelo Digital): crema, ocre, blanco roto, teja, gris piedra
+// Paleta de dibujo: fachadas en tonos pastel vivos y tejados de colores
+const TOON_WALLS = ['#fff1c9', '#ffd8b0', '#ffe9a8', '#cdeccf', '#cfe6ff', '#ffd1d6', '#e8dcff', '#fff8ec', '#ffcf9e', '#d8f1ef'];
+const TOON_ROOFS = ['#e85b4f', '#3f7fd8', '#f2a33a', '#57b05a', '#9b62c9', '#e9774a', '#3aa6a0', '#d9475f'];
 const FACADE_PALETTE = [[0.92, 0.86, 0.74], [0.86, 0.72, 0.54], [0.95, 0.93, 0.88], [0.80, 0.60, 0.46], [0.80, 0.79, 0.76], [0.90, 0.80, 0.66], [0.72, 0.68, 0.62], [0.96, 0.93, 0.84]];
 const FACADE_COLORS = ['#f2d7a7', '#e9b48a', '#f4e1c1', '#d9a07b', '#f0c9c0', '#cfe0d8', '#f3e6a1', '#e8cfa8', '#c9d6e8', '#f6efe2', '#e7a98f', '#d7c4e0', '#ece6da', '#e3d3b8'];
 function initMaterials() {
@@ -114,11 +117,13 @@ function initMaterials() {
   MAT.facade = facadeMaterial(REAL.night);
   MAT.roofVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }); orthoProjected(MAT.roofVC, REAL.mosaics, REAL.orthoOn);
   MAT.veg = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
-  initTextures();
+  initTextures(); if (TOON.on) initToonTextures();
+  REAL.orthoOn.value = TOON.on ? 0 : 1;
   MAT.base = groundMaterial('paving', { scale: 2.4 });
   MAT.gr = { asphalt: groundMaterial('asphalt', { scale: 9 }), paving: groundMaterial('paving', { scale: 2.4 }), plaza: groundMaterial('plaza', { scale: 3.6 }), grass: groundMaterial('grass', { scale: 7, orthoAmt: 0.7 }), sand: groundMaterial('sand', { scale: 9 }) };
   MAT.gr.water = new THREE.MeshPhysicalMaterial({ color: 0x1d4f5f, roughness: 0.06, metalness: 0.1, normalMap: GFX.tex.water.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  MAT.gr.curb = new THREE.MeshStandardMaterial({ color: 0xc2bdb4, roughness: 0.8 });
+  if (TOON.on) MAT.gr.water = new THREE.MeshStandardMaterial({ color: 0x45c1f5, map: GFX.tex.water.map, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  MAT.gr.curb = new THREE.MeshStandardMaterial({ color: TOON.on ? 0xf4f1ea : 0xc2bdb4, roughness: 0.8 });
   MAT.gr.lines = new THREE.MeshStandardMaterial({ color: 0xe9e9e4, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   const zt = canvasTex(64, 16, (ctx) => { ctx.clearRect(0, 0, 64, 16); ctx.fillStyle = '#f0f0ea'; ctx.fillRect(0, 0, 34, 16); }, true);
   MAT.gr.zebra = new THREE.MeshStandardMaterial({ map: zt, alphaTest: 0.5, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
@@ -276,6 +281,7 @@ function buildWorld(scene, onProgress) {
     let wall;
     if (kind === 2 || kind === 4) wall = C('#d8c39a').offsetHSL(0, 0, (rnd() - 0.5) * 0.06);
     else if (kind === 3) wall = C('#c98a5a');
+    else if (TOON.on) wall = C(TOON_WALLS[Math.floor(rnd() * TOON_WALLS.length)]);
     else { const f = FACADE_PALETTE[Math.floor(rnd() * FACADE_PALETTE.length)]; wall = new THREE.Color().setRGB(f[0], f[1], f[2], THREE.SRGBColorSpace); }
     const windows = kind === 0 && h > 4;
     let u = 0;
@@ -289,7 +295,7 @@ function buildWorld(scene, onProgress) {
       V(ax, 0, az, u0, v0); V(ax, h, az, u0, v1); V(bx, h, bz, u1, v1);
       u += l;
     }
-    const roof = h < 9 ? roofA : (rnd() < 0.7 ? roofB : roofC);
+    const roof = TOON.on ? C(TOON_ROOFS[Math.floor(rnd() * TOON_ROOFS.length)]) : h < 9 ? roofA : (rnd() < 0.7 ? roofB : roofC);
     flatPoly(ch.roofs, r, h, roof);
     addPolyCol(r);
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -385,6 +391,8 @@ function buildWorld(scene, onProgress) {
   if (TREES && TREES.length) {
     GEO.trunk = new THREE.CylinderGeometry(0.5, 0.65, 1, 6, 1, true).translate(0, 0.5, 0);
     GEO.crownCards = crownCards(); GEO.palmTrunk = palmGeometry(); GEO.palmFronds = palmFronds();
+    GEO.toonCrown = THREE.mergeGeometries([new THREE.IcosahedronGeometry(0.5, 2), new THREE.IcosahedronGeometry(0.32, 2).translate(0.28, 0.18, 0.1), new THREE.IcosahedronGeometry(0.3, 2).translate(-0.25, 0.12, -0.15), new THREE.IcosahedronGeometry(0.28, 2).translate(0.05, 0.3, -0.25)]);
+    MAT.toonLeaf = new THREE.MeshStandardMaterial({ color: 0xffffff });
     const leafMat = (k) => new THREE.MeshStandardMaterial({ map: leafTexture(k), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
     MAT.leafBroad = leafMat('broad'); MAT.leafConifer = leafMat('conifer'); MAT.leafPalm = leafMat('palm');
     MAT.palmTrunk = new THREE.MeshStandardMaterial({ color: 0x8a7558, roughness: 0.95 });
@@ -404,6 +412,11 @@ function buildWorld(scene, onProgress) {
       inst.add(GEO.trunk, MAT.trunk, M(x, 0, z, 0, 0, 0, trunkR, trunkH + 1, trunkR), null, true, ck);
       const crownH = Math.max(2, h - trunkH), lm = kind === 1 ? MAT.leafConifer : MAT.leafBroad;
       col.setRGB(tint * 0.95, tint, tint * 0.9);
+      if (TOON.on) { // copa redonda de dibujo animado
+        col.setHSL(0.27 + ((k * 0.618) % 1) * 0.06, 0.62, 0.42 + ((k * 0.37) % 1) * 0.1);
+        inst.add(GEO.toonCrown, MAT.toonLeaf, M(x, trunkH + crownH * 0.5, z, 0, rot, 0, cr * 1.05, crownH * 1.05, cr * 1.05), col.clone(), true, ck);
+        continue;
+      }
       inst.add(GEO.crownCards, lm, M(x, trunkH + crownH * 0.5, z, 0, rot, 0, cr * 1.15, crownH * 1.1, cr * 1.15), col.clone(), true, ck);
       if (h > 6) inst.add(GEO.crownCards, lm, M(x + Math.cos(rot) * cr * 0.15, trunkH + crownH * 0.62, z + Math.sin(rot) * cr * 0.15, 0, rot + 0.8, 0, cr * 0.8, crownH * 0.75, cr * 0.8), col.clone().multiplyScalar(1.08), true, ck);
     }
@@ -476,6 +489,7 @@ function buildWorld(scene, onProgress) {
     root.add(g); world.chunks.push(g);
   }
   const ims = inst.build(root);
+  if (TOON.on) { toonify(root); MAT.lampHead = toonMat(MAT.lampHead); MAT.tlA = toonMat(MAT.tlA); MAT.tlB = toonMat(MAT.tlB); }
   world.instanced = ims; for (const im of ims) world.chunks.push(im);
   for (const im of ims) if (im.material.alphaTest > 0 && im.material.map) im.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: im.material.map, alphaTest: im.material.alphaTest });
   world.dashMeshes = ims.filter(im => im.geometry === GEO.dash);
@@ -539,7 +553,7 @@ function buildSea(world, root) {
   const sx = best[0], sz = best[1], ex = best[best.length - 2], ez = best[best.length - 1], far = 6000;
   const poly = best.slice();
   poly.push(ex, ez - far, Math.max(ex, sx) + far, ez - far, Math.max(ex, sx) + far, sz + far, sx, sz + far);
-  world.seaPoly = poly; const b = makeBuf(); flatPoly(b, poly, 0.06, new THREE.Color('#1b6f9c'));
+  world.seaPoly = poly; const b = makeBuf(); flatPoly(b, poly, 0.06, new THREE.Color(TOON.on ? '#39b8f2' : '#1b6f9c'));
   const sea = new THREE.Mesh(bufToGeo(b), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
   sea.receiveShadow = true; root.add(sea); world.sea = sea;
   // espuma en la orilla

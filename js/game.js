@@ -72,12 +72,13 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.toneMapping = TOON.on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    if (TOON.on) document.body.classList.add('toon');
     scene = new THREE.Scene();
     scene.background = new THREE.Color('#87c8f0'); scene.fog = new THREE.Fog('#cfdbe6', 450, 2400);
-    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 6000);
+    camera = new THREE.PerspectiveCamera(TOON.on ? 50 : 62, window.innerWidth / window.innerHeight, 0.4, 6000);
     hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6250, 0.9); scene.add(hemi);
-    initSky(scene, renderer);
+    if (TOON.on) { GFX.sky = makeSky(); scene.add(GFX.sky); hemi.color.set('#d6ecff'); hemi.groundColor.set('#a8d08a'); } else initSky(scene, renderer);
     sun = new THREE.DirectionalLight('#fff3df', 2.4); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 900 });
@@ -93,7 +94,8 @@
     load();
     // jugador
     player = { x: POI.spawn.x, y: 0, z: POI.spawn.z, vy: 0, heading: Math.PI, inCar: null, health: 100, hunger: 85, energy: 85, fun: 70, ko: 0, carrying: false, speedNow: 0, name: 'Vicent', hurtCd: 0 };
-    playerLook = { female: false, hairStyle: 0, hair: '#2b1b10', skin: '#eab896', shirt: '#ff8c1a', pants: '#1f3a5f' };
+    playerLook = TOON.on ? { female: false, hairStyle: 0, hair: '#3b2416', skin: '#f3caa4', shirt: '#3d8bfd', pants: '#2b3a67', cap: '#e63946', backpack: '#ffb020', eyes: '#5a3a22' }
+      : { female: false, hairStyle: 0, hair: '#2b1b10', skin: '#eab896', shirt: '#ff8c1a', pants: '#1f3a5f' };
     rebuildPlayer();
     // indicador: una naranja flotante
     const ind = new THREE.Group();
@@ -126,7 +128,7 @@
     buildMinimap();
     const qp = new URLSearchParams(location.search).get('q');
     GFX.quality = ['alta', 'media', 'baja'].includes(qp) ? qp : /Mobi|Android/i.test(navigator.userAgent) ? 'baja' : 'alta';
-    initPost(renderer, scene, camera);
+    if (TOON.on) { initToonPost(renderer); setQuality(GFX.quality, renderer); } else initPost(renderer, scene, camera);
     for (const m of REAL.mosaics) m.center(POI.spawn.x, POI.spawn.z);
     bindInput();
     window.addEventListener('resize', onResize);
@@ -260,7 +262,7 @@
     $('play').addEventListener('click', () => {
       player.name = ($('name').value || 'Vicent').trim(); $('pname').textContent = player.name;
       $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); started = true; Sfx.init();
-      cam.yaw = player.heading + Math.PI; cam.pitch = 0.32;
+      cam.yaw = player.heading + Math.PI; cam.pitch = TOON.on ? 0.55 : 0.32;
       toast('Bienvenido/a a València, ' + player.name + '! 🍊');
       setTimeout(() => toast('Ve al marcador amarillo 🥘 de la Paelleria para trabajar de repartidor.'), 2500);
       setTimeout(() => toast('Hay un deportivo rojo aparcado justo al lado. Pulsa E para subir.'), 5500);
@@ -678,12 +680,25 @@
     sun.position.set(p.x + l.x * 400, l.y * 400, p.z + l.z * 400); sun.target.position.set(p.x, 0, p.z);
     if (altitude > -3) { sun.intensity = 0.1 + 2.3 * day; sun.color.setRGB(1, 0.93 - 0.25 * golden, 0.85 - 0.45 * golden); }
     else { sun.intensity = 0.22; sun.color.set('#9db4ff'); }
+    if (TOON.on) { // cielo de dibujo animado: azul intenso, horizonte claro y atardeceres rosados
+      if (altitude > -3) sun.intensity = 0.5 + 2.0 * day;
+      hemi.intensity = 0.35 + 0.9 * day;
+      _fog.setRGB(0.78 * day + 0.06, 0.9 * day + 0.07, 1.0 * day + 0.16);
+      if (golden > 0.5 && day > 0) _fog.lerp(new THREE.Color(1.0, 0.7, 0.62), (golden - 0.5) * 1.4);
+      _skyTop.setRGB(0.12 * day + 0.03, 0.45 * day + 0.04, 0.98 * day + 0.16);
+      scene.fog.color.copy(_fog); scene.background.copy(_fog);
+      const su = GFX.sky.material.uniforms; su.uTop.value.copy(_skyTop); su.uHorizon.value.copy(_fog); su.uSunDir.value.copy(_dir);
+      su.uSunVis.value = smoothstep(-2, 2, altitude); su.uSunCol.value.setRGB(1, 0.95 - 0.3 * golden, 0.8 - 0.4 * golden);
+      scene.environment = null;
+      if (TOON.post) TOON.post.outline.uniforms.uNight.value = night;
+    } else {
     hemi.intensity = 0.1 + 0.3 * day;
     _fog.setRGB(0.62 * day + 0.04, 0.70 * day + 0.06, 0.80 * day + 0.10);
     if (golden > 0.6 && day > 0) _fog.lerp(new THREE.Color(0.95, 0.72, 0.52), (golden - 0.6) * 1.5);
     scene.fog.color.copy(_fog); scene.background.copy(_fog);
     _skyTop.setRGB(0.30 * day + 0.02, 0.50 * day + 0.04, 0.85 * day + 0.10);
     updateSkyEnv(scene, _dir, night);
+    }
     GFX.sky.position.copy(camera.position);
     // luces: faros y pilotos más intensos de noche, semáforos alternando
     const cm = carSharedMats(); cm.head.emissiveIntensity = 0.4 + night * 6; cm.tail.emissiveIntensity = 0.5 + night * 3;
@@ -757,7 +772,7 @@
       P(new THREE.SphereGeometry(0.05, 5, 4), '#e74c3c', M(0.1, 0.06, 0.05)), P(new THREE.SphereGeometry(0.05, 5, 4), '#2ecc71', M(-0.1, 0.06, -0.08)), P(new THREE.SphereGeometry(0.05, 5, 4), '#e74c3c', M(-0.05, 0.06, 0.15))]);
       player.panMesh = new THREE.Mesh(pan, MAT.vc);
     }
-    if (player.carrying && player.panMesh.parent !== player.person.body) { player.person.body.add(player.panMesh); player.panMesh.position.set(0, 1.08, 0.42); }
+    if (player.carrying && player.panMesh.parent !== player.person.body) { player.person.body.add(player.panMesh); player.panMesh.position.set(0, TOON.on ? 0.78 : 1.08, TOON.on ? 0.3 : 0.42); }
     if (!player.carrying && player.panMesh.parent) player.panMesh.parent.remove(player.panMesh);
   }
 
@@ -927,13 +942,13 @@
     }
     let tx, ty, tz, dist;
     if (c) {
-      tx = c.x; ty = c.y + c.def.h + 0.8; tz = c.z; dist = (c.type === 'bus' ? 17 : 10) * cam.zoom;
+      tx = c.x; ty = c.y + c.def.h + 0.8; tz = c.z; dist = (c.type === 'bus' ? 17 : TOON.on ? 12 : 10) * cam.zoom;
       if (performance.now() - cam.lastMouse > 1200 && Math.abs(c.speed) > 2) {
         cam.yaw = lerpAngle(cam.yaw, c.heading + (c.speed < -1 ? 0 : Math.PI), dt * 2.5);
         cam.pitch = lerp(cam.pitch, 0.26, dt * 1.5);
       }
       dist *= 1 + Math.min(0.3, Math.abs(c.speed) / 120);
-    } else { tx = player.x; ty = player.y + 1.6; tz = player.z; dist = 6.5 * cam.zoom; }
+    } else { tx = player.x; ty = player.y + (TOON.on ? 1.0 : 1.6); tz = player.z; dist = (TOON.on ? 9 : 6.5) * cam.zoom; }
     camTarget.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 12));
     if (camTarget.distanceTo(new THREE.Vector3(tx, ty, tz)) > 20) camTarget.set(tx, ty, tz);
     const cp = Math.cos(cam.pitch);
@@ -974,7 +989,7 @@
       const t = now / 1000;
       player.person.root.position.set(player.x, 0.3, player.z); player.person.root.rotation.y = Math.sin(t * 0.5) * 0.5;
       animatePerson(player.person, dt, 0, Math.floor(t / 4) % 3 === 1 ? 'wave' : null);
-      camera.position.set(player.x - 1.5, 1.9, player.z + 4.8); camera.lookAt(player.x - 1.5, 1.25, player.z);
+      if (TOON.on) { camera.position.set(player.x - 1.0, 1.5, player.z + 3.4); camera.lookAt(player.x - 1.0, 0.85, player.z); } else { camera.position.set(player.x - 1.5, 1.9, player.z + 4.8); camera.lookAt(player.x - 1.5, 1.25, player.z); }
       updateSky(); updateWorldAnim(dt);
       for (const p of peds) p.update(dt, null);
       fx.update(dt); smoke.update(dt);

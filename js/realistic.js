@@ -100,7 +100,7 @@ float box(vec2 c, vec2 lo, vec2 hi, vec2 aa) { vec2 a = smoothstep(lo - aa, lo +
   float rnd = hash12(vec2(bay, row));
   diffuseColor.rgb *= 0.92 + 0.16 * hash12(vec2(bay * 0.13, 7.0));
   diffuseColor.rgb *= 1.0 - 0.10 * box(cell, vec2(-0.1, 0.94), vec2(1.1, 1.1), aa) * (1.0 - plain);
-  vec3 glass = mix(vec3(0.08, 0.11, 0.15), vec3(0.22, 0.27, 0.32), rnd * 0.5);
+  vec3 glass = ${STYLE === 'toon' ? 'mix(vec3(0.38, 0.66, 0.92), vec3(0.62, 0.84, 1.0), step(0.55, cell.x - cell.y * 0.35 + 0.1))' : 'mix(vec3(0.08, 0.11, 0.15), vec3(0.22, 0.27, 0.32), rnd * 0.5)'};
   // persianas valencianas (verdes o marrones) medio bajadas en algunas ventanas
   float blindH = step(0.55, hash12(vec2(bay * 1.7, row * 2.3))) * hash12(vec2(bay, row * 3.1));
   float blind = win * step(0.86 - blindH * 0.56, cell.y);

@@ -1,0 +1,44 @@
+/* ---------- Interfaz estilo aventura de dibujos (body.toon) ---------- */
+body.toon #hud { font-family: 'Fredoka', 'Nunito', 'Trebuchet MS', sans-serif; text-shadow: none; color: #233; }
+body.toon #topright { right: 22px; top: 18px; gap: 6px; }
+body.toon #hud-time, body.toon #hud-money, body.toon #hud-oranges {
+  background: #fff; color: #263a5a; border: 3px solid #263a5a; border-radius: 999px; padding: 2px 14px;
+  box-shadow: 0 4px 0 rgba(38,58,90,.35); font-family: 'Fredoka', sans-serif; font-weight: 700; -webkit-text-stroke: 0; text-shadow: none;
+}
+body.toon #hud-time { font-size: 18px; }
+body.toon #hud-money { font-size: 26px; color: #1f8a4c; letter-spacing: 0; line-height: 1.2; }
+body.toon #hud-oranges { font-size: 16px; }
+body.toon #hud-stars { font-size: 26px; color: rgba(255,255,255,.55); -webkit-text-stroke: 2px #263a5a; text-shadow: none; }
+body.toon #hud-stars b { color: #ffd23f; }
+
+body.toon #radar #mapwrap { border-radius: 18px; border: 4px solid #fff; box-shadow: 0 0 0 3px #263a5a, 0 6px 0 rgba(38,58,90,.35); overflow: hidden; }
+body.toon #radar #needs { background: #fff; border: 3px solid #263a5a; border-radius: 14px; padding: 7px 10px; margin-top: 10px; box-shadow: 0 4px 0 rgba(38,58,90,.3); }
+body.toon #radar .bar { height: 10px; border-radius: 999px; background: #dfe7f1; box-shadow: none; }
+body.toon #radar .bar i { border-radius: 999px; }
+body.toon #radar .need span { font-size: 13px; }
+body.toon #radar .mood { color: #fff; font-weight: 700; -webkit-text-stroke: 0; text-shadow: 0 2px 0 #263a5a, 0 0 3px #263a5a; }
+body.toon #speedo { font-family: 'Fredoka', sans-serif; color: #fff; text-shadow: 0 3px 0 #263a5a; }
+body.toon #speedo b { -webkit-text-stroke: 2px #263a5a; font-weight: 700; }
+
+/* cuadro de diálogo para misiones */
+body.toon #mission { bottom: 22px; background: #fff; color: #263a5a; border: 4px solid #263a5a; border-radius: 18px; padding: 12px 26px; font-size: 20px; font-weight: 600; box-shadow: 0 6px 0 rgba(38,58,90,.35); max-width: 640px; }
+body.toon #mission::after { content: '▼'; position: absolute; right: 16px; bottom: 6px; font-size: 12px; color: #e63946; animation: bob 1s infinite; }
+@keyframes bob { 50% { transform: translateY(3px); } }
+body.toon #mission b { color: #e63946; }
+body.toon #mission .timer { font-family: 'Fredoka', sans-serif; color: #263a5a; font-size: 22px; }
+body.toon #prompt { background: #fff; color: #263a5a; border: 3px solid #263a5a; border-radius: 999px; font-weight: 600; box-shadow: 0 4px 0 rgba(38,58,90,.3); }
+body.toon #prompt b { background: #e63946; color: #fff; border-radius: 999px; padding: 1px 9px; }
+body.toon .toast { background: #fff; color: #263a5a; border: 3px solid #263a5a; border-radius: 14px; font-weight: 600; box-shadow: 0 4px 0 rgba(38,58,90,.3); }
+body.toon #bigmsg { font-family: 'Fredoka', sans-serif; font-weight: 700; color: #ffd23f !important; -webkit-text-stroke: 3px #263a5a; text-shadow: 0 6px 0 #263a5a; text-transform: none; }
+body.toon #bigmsg small { color: #fff; -webkit-text-stroke: 0; text-shadow: 0 2px 0 #263a5a, 0 0 4px #263a5a; font-family: 'Fredoka', sans-serif; }
+body.toon .bubble { font-family: 'Fredoka', sans-serif; font-weight: 600; background: #fff; color: #263a5a; border: 3px solid #263a5a; border-radius: 14px; }
+body.toon .bubble::after { border-top-color: #263a5a; bottom: -10px; }
+body.toon .bubble.me { background: #fff7d6; }
+body.toon .bubble.heart { background: #ff6fa8; color: #fff; }
+
+/* pantalla de inicio */
+body.toon #start, body.toon #pause { font-family: 'Fredoka', sans-serif; background: linear-gradient(90deg, rgba(30,80,160,.85) 0%, rgba(30,80,160,.5) 45%, rgba(30,80,160,0) 70%); }
+body.toon #start h1, body.toon #pause h1 { font-family: 'Fredoka', sans-serif; font-weight: 700; color: #ffd23f; -webkit-text-stroke: 3px #263a5a; text-shadow: 0 6px 0 #263a5a; letter-spacing: 1px; }
+body.toon #start h1 span { color: #fff; -webkit-text-stroke: 2px #263a5a; text-shadow: 0 4px 0 #263a5a; letter-spacing: 2px; text-transform: none; }
+body.toon #play { font-family: 'Fredoka', sans-serif; background: #e63946; color: #fff; border: 3px solid #263a5a; border-radius: 999px; box-shadow: 0 6px 0 #263a5a; }
+body.toon .casrow button { font-family: 'Fredoka', sans-serif; border: 3px solid #263a5a; border-radius: 999px; box-shadow: 0 4px 0 #263a5a; color: #263a5a; }

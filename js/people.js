@@ -14,7 +14,61 @@ function initPeopleMaterial() {
   personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
 }
 
+// ---------- Personaje chibi de dibujo animado (cabeza grande y ojos de anime) ----------
+const TOON_SHIRT = ['#ff5a5f', '#3d8bfd', '#2ec27e', '#ffb020', '#9b5de5', '#00bbf9', '#f15bb5', '#fee440', '#ffffff', '#ff8c42', '#43aa8b', '#577590'];
+const TOON_PANTS = ['#2b3a67', '#3c4f76', '#5d4037', '#264653', '#e9c46a', '#3d405b', '#6d597a', '#1d3557'];
+const TOON_HAIR = ['#3b2416', '#6b3e1f', '#c98b3a', '#f3d27a', '#1e1e28', '#c0392b', '#e07bb0', '#4a7bd0', '#f0f0f0'];
+function createPersonToon(o = {}) {
+  const skin = o.skin || pick(SKIN), hair = o.hair || pick(TOON_HAIR), shirt = o.shirt || pick(TOON_SHIRT), pants = o.pants || pick(TOON_PANTS);
+  const female = o.female !== undefined ? o.female : Math.random() < 0.5;
+  const shoe = pick(['#ff3b3b', '#ffffff', '#2d2d2d', '#3d8bfd', '#ffb020']);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const mk = (geo, x, y, z) => { const m = new THREE.Mesh(geo, personMat); m.position.set(x, y, z); m.castShadow = true; return m; };
+  // Cuerpo
+  const tp = [P(new THREE.CapsuleGeometry(0.16, 0.16, 8, 16), shirt, M(0, 0, 0, 0, 0, 0, 1.08, 1, 0.82)),
+    P(new THREE.CylinderGeometry(0.168, 0.17, 0.1, 16), pants, M(0, -0.16, 0, 0, 0, 0, 1.06, 1, 0.84)),
+    P(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 10), skin, M(0, 0.24, 0))];
+  if (female && Math.random() < 0.5) tp.push(P(new THREE.CylinderGeometry(0.15, 0.26, 0.26, 18, 1, true), pants, M(0, -0.27, 0, 0, 0, 0, 1, 1, 0.85)));
+  if (o.backpack) tp.push(P(new THREE.CapsuleGeometry(0.12, 0.1, 6, 12), o.backpack, M(0, 0.02, -0.19, 0, 0, 0, 1.05, 1, 0.65)), P(new THREE.BoxGeometry(0.2, 0.08, 0.06), '#ffffff', M(0, -0.04, -0.27)));
+  const torso = mk(mergeColored(tp), 0, 0.74, 0); body.add(torso);
+  // Cabeza grande con ojos de anime
+  const hp = [P(new THREE.SphereGeometry(0.25, 28, 22), skin, M(0, 0, 0, 0, 0, 0, 1, 0.94, 0.96))];
+  for (const s of [-1, 1]) {
+    hp.push(P(new THREE.SphereGeometry(0.058, 16, 12), '#2a1e3a', M(s * 0.092, -0.01, 0.208, 0, s * 0.35, 0, 0.72, 1.12, 0.42)));
+    hp.push(P(new THREE.SphereGeometry(0.03, 12, 10), o.eyes || pick(['#3b6fd8', '#5a3a22', '#2e8b57', '#6a3fb5']), M(s * 0.094, -0.022, 0.226, 0, s * 0.35, 0, 0.8, 1.0, 0.4)));
+    hp.push(P(new THREE.SphereGeometry(0.016, 8, 6), '#ffffff', M(s * 0.094 + 0.014, 0.018, 0.236)));
+    hp.push(P(new THREE.SphereGeometry(0.035, 10, 8), '#ff9aa8', M(s * 0.15, -0.075, 0.18, 0, 0, 0, 1, 0.55, 0.35)));
+    hp.push(P(new THREE.BoxGeometry(0.06, 0.012, 0.01), hair, M(s * 0.092, 0.08, 0.222, 0, 0, s * -0.12)));
+  }
+  hp.push(P(new THREE.SphereGeometry(0.03, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#b8434f', M(0, -0.105, 0.21, 0, 0, 0, 1, 0.6, 0.6)));
+  // Pelo por mechones
+  const style = o.hairStyle !== undefined ? o.hairStyle : (female ? pick([1, 2, 3]) : pick([0, 0, 1, 4]));
+  hp.push(P(new THREE.SphereGeometry(0.265, 24, 16, 0, TAU, 0, Math.PI * 0.52), hair, M(0, 0.02, -0.015, -0.3, 0, 0)));
+  for (let k = -2; k <= 2; k++) hp.push(P(new THREE.ConeGeometry(0.06, 0.16, 8), hair, M(k * 0.075, 0.13 - Math.abs(k) * 0.02, 0.18, -2.4, 0, k * 0.25)));
+  if (style === 0 || style === 4) for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; hp.push(P(new THREE.ConeGeometry(0.06, 0.18, 8), hair, M(Math.cos(a) * 0.15, 0.2, Math.sin(a) * 0.15 - 0.05, Math.sin(a) * -0.7, 0, Math.cos(a) * 0.7))); }
+  if (style === 2) hp.push(P(new THREE.CapsuleGeometry(0.11, 0.3, 6, 12), hair, M(0, -0.2, -0.13, 0, 0, 0, 1.6, 1, 0.7)));
+  if (style === 3) { hp.push(P(new THREE.SphereGeometry(0.09, 12, 10), hair, M(0.2, 0.17, -0.06)), P(new THREE.SphereGeometry(0.09, 12, 10), hair, M(-0.2, 0.17, -0.06))); }
+  if (style === 1) hp.push(P(new THREE.CapsuleGeometry(0.06, 0.2, 6, 10), hair, M(0, -0.05, -0.27, 0.5, 0, 0)));
+  if (o.cap) { // gorra de aventurero
+    hp.push(P(new THREE.SphereGeometry(0.27, 24, 14, 0, TAU, 0, Math.PI * 0.42), o.cap, M(0, 0.03, -0.01, -0.12, 0, 0)));
+    hp.push(P(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 20, 1, false, -Math.PI / 2, Math.PI), o.cap, M(0, 0.07, 0.17, 0.05, 0, 0, 1, 1, 1.15)));
+    hp.push(P(new THREE.SphereGeometry(0.276, 24, 6, 0, TAU, Math.PI * 0.3, 0.08), '#ffffff', M(0, 0.03, -0.01, -0.12, 0, 0)));
+  }
+  const head = mk(mergeColored(hp), 0, 1.13, 0); body.add(head);
+  // Brazos y piernas cortos y redondeados
+  const armGeo = mergeColored([P(new THREE.CapsuleGeometry(0.052, 0.14, 6, 10), shirt, M(0, -0.1, 0)), P(new THREE.CapsuleGeometry(0.045, 0.08, 6, 10), skin, M(0, -0.24, 0.005)), P(new THREE.SphereGeometry(0.058, 12, 10), skin, M(0, -0.32, 0.01))]);
+  const lArm = new THREE.Group(), rArm = new THREE.Group(); lArm.position.set(0.2, 0.86, 0); rArm.position.set(-0.2, 0.86, 0);
+  lArm.add(mk(armGeo, 0, 0, 0)); rArm.add(mk(armGeo, 0, 0, 0)); body.add(lArm, rArm);
+  const legGeo = mergeColored([P(new THREE.CapsuleGeometry(0.068, 0.22, 6, 10), pants, M(0, -0.17, 0)), P(new THREE.CapsuleGeometry(0.07, 0.08, 6, 12), shoe, M(0, -0.38, 0.04, Math.PI / 2, 0, 0, 1.15, 1, 0.85))]);
+  const lLeg = new THREE.Group(), rLeg = new THREE.Group(); lLeg.position.set(0.085, 0.46, 0); rLeg.position.set(-0.085, 0.46, 0);
+  lLeg.add(mk(legGeo, 0, 0, 0)); rLeg.add(mk(legGeo, 0, 0, 0)); body.add(lLeg, rLeg);
+  root.scale.setScalar(o.scale || (female ? rand(0.98, 1.05) : rand(1.0, 1.1)));
+  toonify(root);
+  return { root, body, torso, head, lArm, rArm, lLeg, rLeg, phase: Math.random() * 6, t: Math.random() * 10, female };
+}
+
 function createPerson(o = {}) {
+  if (TOON.on) return createPersonToon(o);
   const skin = o.skin || pick(SKIN), hair = o.hair || pick(HAIR), shirt = o.shirt || pick(SHIRT), pants = o.pants || pick(PANTS);
   const female = o.female !== undefined ? o.female : Math.random() < 0.5;
   const shoe = pick(['#222222', '#ffffff', '#7a4a2a', '#c0392b']);
