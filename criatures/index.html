@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Criatures de València · Edició Groga</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="gbc">
+  <div id="bezel">
+    <div id="led"></div>
+    <div id="screenwrap"><canvas id="screen" width="160" height="144"></canvas></div>
+    <div id="brand">CRIATURES <span>de VALÈNCIA</span> · <b>COLOR</b></div>
+  </div>
+  <div id="controls">
+    <div id="dpad"><div class="u" data-btn="up"></div><div class="d" data-btn="down"></div><div class="l" data-btn="left"></div><div class="r" data-btn="right"></div><div class="c"></div></div>
+    <div id="ab"><button data-btn="b">B</button><button data-btn="a">A</button></div>
+    <div id="ss"><button data-btn="select">SELECT</button><button data-btn="start">START</button></div>
+  </div>
+</div>
+<div id="help">
+  <b>Flechas/WASD</b> moverse · <b>Z</b> A (aceptar, hablar) · <b>X</b> B (volver) · <b>Enter</b> START (menú) · <b>Shift</b> SELECT (bici) · <b>M</b> silenciar
+  <div class="credits">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · Arbolado © Ajuntament de València · Juego de fans no oficial con criaturas originales.</div>
+</div>
+<script src="../data/valencia.js"></script>
+<script src="../data/arbolado.js"></script>
+<script src="js/font.js"></script>
+<script src="js/art.js"></script>
+<script src="js/creatures.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/mapgen.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
