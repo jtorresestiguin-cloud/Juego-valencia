@@ -1,0 +1,10 @@
+# Proyecto de Unreal: no subir lo generado ni lo pesado
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+*.sln
+*.xcworkspace
+# Claves personales (nunca en git)
+token_cesium.txt

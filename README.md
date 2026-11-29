@@ -1,5 +1,7 @@
 # Criatures de València · Edició Groga 🐢
 
+> **Versiones del proyecto:** juego 3D en el navegador (`index.html`), juego 2D de criaturas estilo Game Boy (`criatures/`) y versión fotorrealista en Unreal Engine 5 para Mac/PC (guía en [`unreal/README.md`](unreal/README.md)).
+
 Juego de aventuras en **pixel art de Game Boy Color** ambientado en la **València real**, inspirado en la jugabilidad de las aventuras clásicas de criaturas de los 90 (en especial la edición amarilla). Todas las criaturas, nombres, personajes y gráficos son **originales** y están dibujados por código.
 
 ## Cómo jugar
