@@ -26,13 +26,13 @@ export class Jugador {
 
     addEventListener('keydown', e => {
       this.teclas.add(e.code);
-      if (e.code === 'KeyC') this.cambiarModo();
+      if (e.code === 'KeyC' && !this.pausa) this.cambiarModo();
     });
     addEventListener('keyup', e => this.teclas.delete(e.code));
     addEventListener('blur', () => this.teclas.clear());
     dom.addEventListener('click', () => { if (!this.esTactil && document.pointerLockElement !== dom) dom.requestPointerLock?.(); });
     addEventListener('mousemove', e => {
-      if (document.pointerLockElement !== dom) return;
+      if (document.pointerLockElement !== dom || this.pausa) return;
       this.yaw -= e.movementX * 0.0022; this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022, -1.35, 1.35);
     });
     addEventListener('wheel', e => { if (this.modo === 'dron') this.dron.dist = THREE.MathUtils.clamp(this.dron.dist * (1 + Math.sign(e.deltaY) * 0.1), 30, 500); }, { passive: true });
@@ -87,18 +87,19 @@ export class Jugador {
   }
 
   actualizar(dt) {
+    if (this.pausa) { this.teclas.clear(); this.toque.vx = this.toque.vz = 0; }
     const k = this.teclas;
     let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.toque.vz;
     let l = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.toque.vx;
     if (k.has('ArrowLeft')) this.yaw += dt * 1.8;
     if (k.has('ArrowRight')) this.yaw -= dt * 1.8;
-    for (const gp of navigator.getGamepads?.() || []) {
+    for (const gp of this.pausa ? [] : navigator.getGamepads?.() || []) {
       if (!gp) continue;
       const z = a => Math.abs(a) < 0.15 ? 0 : a;
       l += z(gp.axes[0] || 0); f -= z(gp.axes[1] || 0);
       this.yaw -= z(gp.axes[2] || 0) * dt * 2.4; this.pitch = THREE.MathUtils.clamp(this.pitch - z(gp.axes[3] || 0) * dt * 1.8, -1.3, 1.3);
     }
-    const corre = k.has('ShiftLeft') || k.has('ShiftRight');
+    const corre = (k.has('ShiftLeft') || k.has('ShiftRight')) && this.puedeCorrer !== false;
     const vmax = this.modo === 'dron' ? 22 : corre ? 6.5 : 2.0;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const objetivo = new THREE.Vector3(-sy * f + cy * l, 0, -cy * f - sy * l);

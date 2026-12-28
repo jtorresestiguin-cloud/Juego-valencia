@@ -17,7 +17,8 @@ fs.mkdirSync(SALIDA, { recursive: true });
 // Mismo origen que el resto del proyecto: centro de la Plaça de la Reina.
 const O = { lat: 39.4744, lon: -0.3758 };
 const MLAT = 111025.6438987815, MLON = 86000.5414718883;
-const BBOX = { s: 39.4720, w: -0.3800, n: 39.4770, e: -0.3720 };
+// Ciutat Vella de la Llotja y el Mercat Central (oeste) a las Torres de Serranos y el cauce del Turia (norte).
+const BBOX = { s: 39.4718, w: -0.3808, n: 39.4808, e: -0.3722 };
 const aXZ = (lat, lon) => [+((lon - O.lon) * MLON).toFixed(2), +(-(lat - O.lat) * MLAT).toFixed(2)];
 
 // ---------- OpenStreetMap ----------
@@ -25,10 +26,10 @@ async function overpass() {
   const f = path.join(CACHE, 'osm.json');
   if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
   const b = `(${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e})`;
-  const q = `[out:json][timeout:90];(way["building"]${b};relation["building"]${b};way["building:part"]${b};relation["building:part"]${b};
+  const q = `[out:json][timeout:180];(way["building"]${b};relation["building"]${b};way["building:part"]${b};relation["building:part"]${b};
     way["highway"]${b};way["area:highway"]${b};way["leisure"]${b};way["landuse"]${b};way["amenity"="fountain"]${b};
-    node${b}[~"^(natural|amenity|highway|leisure|tourism|historic)$"~"."];);out geom;`;
-  for (const h of ['maps.mail.ru/osm/tools/overpass/api/interpreter', 'overpass-api.de/api/interpreter', 'overpass.kumi.systems/api/interpreter']) {
+    node${b}[~"^(natural|amenity|highway|leisure|tourism|historic|shop|craft)$"~"."];way["shop"]${b};way["amenity"~"^(restaurant|cafe|bar|pub|ice_cream|fast_food|marketplace)$"]${b};);out geom;`;
+  for (const h of ['overpass.private.coffee/api/interpreter', 'maps.mail.ru/osm/tools/overpass/api/interpreter', 'overpass-api.de/api/interpreter', 'overpass.kumi.systems/api/interpreter']) {
     try {
       const r = await fetch('https://' + h, { method: 'POST', body: new URLSearchParams({ data: q }) });
       if (!r.ok) throw new Error(r.status);
@@ -159,6 +160,22 @@ async function main() {
     else if (t.natural === 'shrub') add('arbusto');
   }
 
+  // ---- Locales abiertos: tiendas, bares y restaurantes reales (con su nombre) ----
+  const COMIDA = ['restaurant', 'cafe', 'bar', 'pub', 'ice_cream', 'fast_food'];
+  const locales = [];
+  for (const e of osm) {
+    const t = e.tags || {};
+    const clase = t.shop || (COMIDA.includes(t.amenity) ? t.amenity : (t.amenity === 'atm' || t.amenity === 'bank') ? 'cajero' : null);
+    if (!clase || ['vacant', 'cannabis', 'tattoo', 'estate_agent', 'gold_buyer'].includes(t.shop)) continue;
+    if (!t.name && clase !== 'cajero') continue;
+    let x, z;
+    if (e.type === 'node') [x, z] = aXZ(e.lat, e.lon);
+    else if (e.geometry) [x, z] = centro(anillo(e.geometry));
+    else continue;
+    locales.push({ x, z, nombre: t.name || t.operator || t.brand || 'Caixer automàtic', clase, cocina: t.cuisine || undefined, horario: t.opening_hours || undefined });
+  }
+  console.log('Locales con nombre:', locales.length);
+
   // ---- Árboles: inventario municipal (tipo, altura y copa reales) ----
   const ctx = { window: {} }; vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(RAIZ, 'data/arbolado.js'), 'utf8'), ctx);
@@ -229,7 +246,7 @@ async function main() {
     partes: partes.map(b => ({ ...b, p: r1(b.p) })),
     calles: calles.map(c => ({ ...c, p: r1(c.p) })),
     superficies: superficies.map(s => ({ ...s, p: r1(s.p) })),
-    objetos, arboles,
+    objetos, arboles, locales,
   };
   fs.writeFileSync(path.join(SALIDA, 'zona.json'), JSON.stringify(zona));
   console.log('zona.json', (fs.statSync(path.join(SALIDA, 'zona.json')).size / 1e6).toFixed(2), 'MB');

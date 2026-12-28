@@ -4,26 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#14181c">
-<title>Plaça de la Reina · València de dibujos</title>
+<title>Ciutat Vella · València de dibujos</title>
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <canvas id="lienzo"></canvas>
 
 <div id="hud" hidden>
-  <div id="titulo"><b>Plaça de la Reina</b><span>València · prototipo de dibujos animados</span></div>
+  <div id="titulo"><b>Ciutat Vella</b><span>València · prototipo de dibujos animados</span></div>
   <div id="lugar"></div>
   <div id="estado"><span id="motor"></span> · <span id="fps"></span></div>
+  <div id="cartera"><span id="dinero">40,00 €</span><div id="energia" title="Energía"><i id="energia-barra"></i></div></div>
+  <canvas id="minimapa" width="168" height="168" aria-label="Minimapa: toca para abrir el mapa"></canvas>
+  <div id="aviso" hidden></div>
+  <div id="brindis"></div>
+  <div id="botones"><button id="b-mochila">Mochila</button><button id="b-mapa">Mapa</button><button id="b-dron" aria-label="Cambiar a vista de dron">Dron</button></div>
   <div id="ayuda">
-    <span class="pc"><kbd>Clic</kbd> mirar · <kbd>W A S D</kbd> andar · <kbd>Mayús</kbd> correr · <kbd>C</kbd> vista de dron</span>
-    <span class="movil">Izquierda: andar · Derecha: mirar</span>
+    <span class="pc"><kbd>Clic</kbd> mirar · <kbd>W A S D</kbd> andar · <kbd>Mayús</kbd> correr · <kbd>E</kbd> entrar en un local · <kbd>I</kbd> mochila · <kbd>M</kbd> mapa · <kbd>C</kbd> dron</span>
+    <span class="movil">Izquierda: andar · Derecha: mirar · Toca el aviso para entrar en un local</span>
   </div>
-  <button id="b-dron" aria-label="Cambiar a vista de dron">Dron</button>
 </div>
 
+<div id="panel" hidden>
+  <div class="caja">
+    <header><div><h2 id="p-titulo"></h2><small id="p-sub"></small></div><button id="p-cerrar" aria-label="Cerrar">✕</button></header>
+    <div id="p-lista"></div>
+    <footer id="p-pie"></footer>
+  </div>
+</div>
+<div id="mapa-grande" hidden><canvas id="mapa-lienzo"></canvas><p>Toca un sitio del mapa para ir allí · <kbd>M</kbd> o <kbd>Esc</kbd> para cerrar</p></div>
+
 <div id="carga">
-  <h1>Plaça de la Reina</h1>
-  <p class="sub">Calles, edificios y árboles reales de València</p>
+  <h1>Ciutat Vella</h1>
+  <p class="sub">Calles, edificios, árboles y tiendas reales de València</p>
   <div class="barra"><i id="progreso"></i></div>
   <p id="cargando">Preparando la plaza</p>
   <small>Datos: © OpenStreetMap (ODbL) · PNOA © IGN (CC BY 4.0) · Arbolado © Ajuntament de València · Modelos de mobiliario: Poly Haven (CC0)</small>

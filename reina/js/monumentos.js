@@ -581,3 +581,6 @@ export function crearMonumentos(zona) {
   grupo.add(red.grupo);
   return { grupo, obstaculos: red.obstaculos, postes: red.postes };
 }
+
+// Piezas comunes para los demás módulos de monumentos.
+export { C, Montaje, enCara, prisma, formaOjival, formaMedioPunto, plano, pinaculo, campana, estatuaEn };

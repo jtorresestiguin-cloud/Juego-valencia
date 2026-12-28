@@ -11,7 +11,51 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #14181c; c
 #ayuda { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-size: 13px; opacity: .85; white-space: nowrap; }
 kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.25); font: 600 12px system-ui; }
 #ayuda .movil { display: none; }
-#b-dron { pointer-events: auto; position: absolute; right: 16px; bottom: 16px; padding: 9px 16px; border-radius: 22px; border: 1px solid rgba(255,255,255,.35); background: rgba(10,14,18,.45); color: #fff; font: 600 14px system-ui; backdrop-filter: blur(6px); }
+#botones { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; }
+#botones button { pointer-events: auto; padding: 9px 16px; border-radius: 22px; border: 1px solid rgba(255,255,255,.35); background: rgba(10,14,18,.45); color: #fff; font: 600 14px system-ui; backdrop-filter: blur(6px); cursor: pointer; }
+
+/* Monedero, energía y minimapa (arriba a la derecha). */
+#cartera { position: absolute; right: 16px; top: 34px; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 14px; background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; text-shadow: none; font: 800 15px system-ui; box-shadow: 0 3px 0 #1c1b22; }
+#energia { width: 70px; height: 10px; border-radius: 5px; background: #ddd3bf; border: 2px solid #1c1b22; overflow: hidden; }
+#energia i { display: block; height: 100%; width: 100%; background: #5fd35f; transition: width .3s; }
+#minimapa { pointer-events: auto; position: absolute; right: 14px; top: 78px; width: 140px; height: 140px; cursor: pointer; filter: drop-shadow(0 3px 0 rgba(28,27,34,.9)); }
+
+/* Aviso para entrar en un local y mensajes breves. */
+#aviso { pointer-events: auto; position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 9px 16px; border-radius: 16px; background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; box-shadow: 0 4px 0 #1c1b22; text-shadow: none; font: 600 16px system-ui; cursor: pointer; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; animation: salto .5s ease-out; }
+#aviso small { opacity: .6; margin-left: 4px; }
+#aviso kbd { background: #1c1b22; color: #fff; border: 0; }
+@keyframes salto { from { transform: translate(-50%, 12px); opacity: 0; } }
+#brindis { position: absolute; left: 50%; top: 70px; transform: translate(-50%, -10px); padding: 8px 16px; border-radius: 14px; background: #1c1b22; color: #fff; font: 600 15px system-ui; opacity: 0; transition: opacity .25s, transform .25s; text-shadow: none; max-width: 90vw; text-align: center; }
+#brindis.ver { opacity: 1; transform: translate(-50%, 0); }
+
+/* Panel de tienda y mochila, estilo dibujo. */
+#panel { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(20,18,30,.35); padding: 16px; }
+#panel[hidden], #mapa-grande[hidden] { display: none; }
+#panel { --color: #c0392b; }
+#panel .caja { width: min(440px, 100%); max-height: 86vh; display: flex; flex-direction: column; background: #fffdf6; color: #1c1b22; border: 4px solid #1c1b22; border-radius: 22px; box-shadow: 0 8px 0 #1c1b22; overflow: hidden; animation: salto2 .25s ease-out; }
+@keyframes salto2 { from { transform: scale(.9); opacity: 0; } }
+#panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: var(--color); color: #fff; border-bottom: 4px solid #1c1b22; }
+#panel h2 { font-size: 20px; line-height: 1.15; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+#panel header small { opacity: .9; font-weight: 600; }
+#p-cerrar { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 3px solid #1c1b22; background: #fff; color: #1c1b22; font: 900 16px system-ui; cursor: pointer; }
+#p-lista { overflow-y: auto; padding: 8px 12px; }
+.fila { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 2px dashed #e6dcc6; }
+.fila .ico { font-size: 26px; width: 34px; text-align: center; }
+.fila .nom { flex: 1; font-weight: 700; }
+.fila .nom small { display: block; font-weight: 600; color: #3a8f3a; }
+.fila .pre { font-weight: 800; white-space: nowrap; }
+.fila button { padding: 7px 12px; border-radius: 12px; border: 3px solid #1c1b22; background: #f2c443; color: #1c1b22; font: 800 14px system-ui; cursor: pointer; box-shadow: 0 3px 0 #1c1b22; }
+.fila button:active { transform: translateY(2px); box-shadow: 0 1px 0 #1c1b22; }
+.fila button:disabled { background: #ddd3bf; color: #8a8273; cursor: not-allowed; }
+.nota { padding: 10px 4px; }
+#p-pie { padding: 10px 16px; border-top: 3px solid #1c1b22; background: #f6efdc; font-size: 14px; }
+#p-pie kbd, .nota kbd { background: #1c1b22; color: #fff; }
+
+/* Mapa grande. */
+#mapa-grande { position: fixed; inset: 3vh 3vw; z-index: 4; border: 4px solid #1c1b22; border-radius: 22px; overflow: hidden; background: #cfe6f5; box-shadow: 0 8px 0 #1c1b22; display: flex; flex-direction: column; }
+#mapa-lienzo { flex: 1; cursor: crosshair; display: block; }
+#mapa-grande p { height: 30px; line-height: 30px; text-align: center; background: #1c1b22; color: #fff; font: 600 13px system-ui; }
+@media (max-width: 600px) { #minimapa { width: 104px; height: 104px; top: 74px; } #ayuda { display: none; } #botones button { padding: 8px 12px; font-size: 13px; } }
 @media (pointer: coarse) { #ayuda .pc { display: none; } #ayuda .movil { display: inline; } }
 
 #carga { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2b3238, #101316); transition: opacity .8s; z-index: 5; text-align: center; padding: 24px; }
