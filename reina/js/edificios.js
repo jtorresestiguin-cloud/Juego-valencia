@@ -13,7 +13,7 @@ const PERSIANAS = ['#2f8a4e', '#3a9d5d', '#22764a', '#8a5a33', '#2b6f8f', '#7a4b
 
 function alturaUtil(b) { return b.h - b.base; }
 
-export async function crearEdificios(zona, orto, excluir = () => false) {
+export async function crearEdificios(zona, orto, excluir = () => false, sinColision = () => false) {
   // ¿Teja o azotea? Se mira la foto aérea real dentro de la planta de cada edificio (color rojizo = teja).
   const muestra = await muestreadorOrto(zona.orto);
   const esTeja = p => {
@@ -261,7 +261,7 @@ export async function crearEdificios(zona, orto, excluir = () => false) {
   console.log(`[Reina] ${dibujar.length} volúmenes, ${idx.length / 6} fachadas, ${balcones.length} balcones`);
 
   // Colisiones: contornos de todos los edificios a pie de calle.
-  const obstaculos = [...zona.edificios, ...zona.partes.filter(pt => pt.base < 2.2)].map(b => b.p);
+  const obstaculos = [...zona.edificios, ...zona.partes.filter(pt => pt.base < 2.2)].filter(b => !sinColision(b)).map(b => b.p);
   return { grupo, obstaculos, dibujar };
 }
 

@@ -6,16 +6,31 @@
 //     hornacinas, frontón curvo y la verja de hierro que le da nombre.
 //   · Cimborrio: linterna gótica octogonal sobre el crucero (21–36 m) con dos órdenes de ventanales y pináculos.
 //   · Campanario de Santa Caterina: torre barroca hexagonal con cupulín.
+//   · Puerta de los Apóstoles: portada gótica del crucero norte (s. XIV) con arquivoltas, apóstoles,
+//     gablete y el gran rosetón con la estrella de seis puntas; delante se reúne el Tribunal de las Aguas.
+//   · Plaça Redona (1840): edificio anular con su fachada interior uniforme, cuatro entradas,
+//     la marquesina circular de los puestos y la fuente central.
 import * as THREE from '../lib/three.js';
 import { toon, centro, mezclarGeometrias } from './util.js';
 
 const C = {
   piedra: '#e8b96c', piedraSombra: '#d29e52', piedraClara: '#f6dca0', hueco: '#26294a',
   bronce: '#c98b2e', hierro: '#1d1d24', teja: '#c9602f', azul: '#2f6db3', blanco: '#f7f1e3', estatua: '#efe4cc',
+  vidrieraR: '#c8433f', vidrieraA: '#2c4f9e', vidrieraO: '#f0b93a',
+  redona: '#f3e6c4', redonaZocalo: '#d9b98a', redonaPilastra: '#e9cf9c', persiana: '#2f8a4e', vidrio: '#6fa8d8',
+  toldoR: '#d64541', toldoB: '#f6f1e4', toldoV: '#3aa36a', toldoA: '#f2b53a', marquesina: '#f0efe9', agua: '#58b7ef',
+  madera: '#9a6a3c', lana1: '#e86fa6', lana2: '#6ec6e8', lana3: '#f7d74a',
 };
 
 // IDs de OSM sustituidos por los modelos (para que no se dibujen dos veces).
-export const SUSTITUIDOS = new Set([625039852, 385173835, 1287107058, 1287107065, 386225954, 165580724]);
+export const SUSTITUIDOS = new Set([625039852, 385173835, 1287107058, 1287107065, 386225954, 165580724, 1287107070]);
+
+// Plaça Redona: centro (del anillo peatonal de OSM) y radios del edificio anular.
+const REDONA = { x: -68.2, z: 91.3, rIn: 19.2, rOut: 27.5, alto: 14.6 };
+const enRedona = b => { const [cx, cz] = centro(b.p); return Math.hypot(cx - REDONA.x, cz - REDONA.z) < REDONA.rOut + 0.8; };
+export const excluidoDibujo = b => SUSTITUIDOS.has(b.id) || enRedona(b);
+// La marquesina de la plaza (en OSM, «roof») no debe impedir pasar por debajo.
+export const excluidoColision = b => b.id === 17641972 || (enRedona(b) && b.h < 9);
 
 const mats = {};
 function mat(nombre) { return mats[nombre] ||= toon(C[nombre], { side: THREE.DoubleSide }); }
@@ -334,6 +349,196 @@ function santaCaterina(cx, cz, r, rot, alto) {
   return M.grupo('Campanario de Santa Caterina');
 }
 
+// ---------------- Puerta de los Apóstoles ----------------
+// Fachada plana del crucero norte: x a lo ancho, z hacia la plaza. (cx, cz) es el pie del centro de la portada.
+function puertaApostoles(cx, cz, ang) {
+  const M = new Montaje();
+  const P = (g, x = 0, y = 0, z = 0) => { g.translate(x, y, z); return enCara(g, cx, cz, ang, 0); };
+  const W = 17, H = 23.5;
+  // Muro y cornisa.
+  M.add('piedra', P(new THREE.BoxGeometry(W, H, 1.4), 0, H / 2, -0.7));
+  M.add('piedraClara', P(new THREE.BoxGeometry(W + 0.8, 0.8, 1.9), 0, H - 0.4, -0.5));
+  // Antepecho calado con arquillos.
+  M.add('piedra', P(new THREE.BoxGeometry(W, 1.4, 0.6), 0, H + 0.7, -0.2));
+  for (let i = -6; i <= 6; i++) { const h = plano(formaOjival(0.5, 0.45)); M.add('hueco', P(h, i * 1.25, H + 0.25, 0.12)); }
+  // Contrafuertes laterales con pináculos.
+  for (const s of [-1, 1]) {
+    M.add('piedraSombra', P(new THREE.BoxGeometry(2.4, H + 1.2, 2.6), s * (W / 2 + 0.6), (H + 1.2) / 2, -0.2));
+    for (const y of [7, 14, 20]) M.add('piedraClara', P(new THREE.BoxGeometry(2.7, 0.5, 2.9), s * (W / 2 + 0.6), y, -0.2));
+    const pin = pinaculo(6.5, 1.3); M.add('piedraClara', P(pin, s * (W / 2 + 0.6), H + 1.2, -0.2));
+  }
+  // Arquivoltas: arcos apuntados escalonados que se hunden hacia la puerta.
+  const capas = 6;
+  for (let k = capas; k >= 0; k--) {
+    const w = 4.0 + k * 0.95, h = 5.4 + k * 0.12, prof = 1.4 - k * 0.2;
+    const g = plano(formaOjival(w, h), 16);
+    M.add(k === 0 ? 'hueco' : (k % 2 ? 'piedraClara' : 'piedra'), P(g, 0, 0, 0.05 + (capas - k) * 0.01 - prof * 0.0));
+  }
+  // Tímpano y parteluz con la Virgen.
+  M.add('piedraClara', P(new THREE.BoxGeometry(0.7, 5.4, 0.7), 0, 2.7, 0.35));
+  estatuaEn(M, P, 0, 5.4, 0.55, 1.7);
+  const tim = plano(formaOjival(4.0, 0.01), 16); M.add('piedraSombra', P(tim, 0, 5.4, 0.09));
+  for (const x of [-1, 0, 1]) estatuaEn(M, P, x * 1.2, 6.2 + (x ? 0 : 0.5), 0.2, 1.1);
+  // Los doce apóstoles en las jambas (seis a cada lado, en diagonal hacia dentro).
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const x = s * (2.5 + i * 0.62), z = 0.25 + i * 0.12;
+    M.add('piedraSombra', P(new THREE.BoxGeometry(0.42, 2.0, 0.42), x, 1.0, z));
+    M.add('piedraClara', P(new THREE.BoxGeometry(0.56, 0.18, 0.56), x, 2.05, z));
+    estatuaEn(M, P, x, 2.14, z, 1.6);
+    const dosel = new THREE.ConeGeometry(0.36, 0.7, 6); dosel.translate(0, 0.35, 0); M.add('piedraClara', P(dosel, x, 3.85, z));
+  }
+  // Gablete triangular sobre la portada con su trazo.
+  const gab = new THREE.Shape(); gab.moveTo(-5.2, 0); gab.lineTo(0, 6.2); gab.lineTo(5.2, 0); gab.lineTo(4.4, 0); gab.lineTo(0, 5.2); gab.lineTo(-4.4, 0);
+  M.add('piedraClara', P(new THREE.ExtrudeGeometry(gab, { depth: 0.4, bevelEnabled: false }), 0, 8.0, 0.0));
+  M.add('piedraClara', P(pinaculo(1.6, 0.45), 0, 14.0, 0.2));
+  // Rosetón con la estrella de seis puntas (dos triángulos entrelazados) y vidrieras.
+  const yR = 18.6, R = 3.4;
+  const aro = new THREE.RingGeometry(R, R + 0.55, 40); M.add('piedraClara', P(aro, 0, yR, 0.1));
+  const disco = new THREE.CircleGeometry(R, 40); M.add('vidrieraA', P(disco, 0, yR, 0.06));
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3, c = new THREE.CircleGeometry(0.55, 16);
+    M.add(k % 2 ? 'vidrieraR' : 'vidrieraO', P(c, Math.sin(a) * R * 0.66, yR + Math.cos(a) * R * 0.66, 0.08));
+  }
+  M.add('vidrieraO', P(new THREE.CircleGeometry(0.7, 16), 0, yR, 0.09));
+  for (const giro of [0, Math.PI]) for (let k = 0; k < 3; k++) {
+    const a0 = giro + k * Math.PI * 2 / 3, a1 = a0 + Math.PI * 2 / 3;
+    const x0 = Math.sin(a0) * R, y0 = Math.cos(a0) * R, x1 = Math.sin(a1) * R, y1 = Math.cos(a1) * R;
+    const l = Math.hypot(x1 - x0, y1 - y0), b = new THREE.BoxGeometry(l, 0.22, 0.15);
+    b.rotateZ(Math.atan2(y1 - y0, x1 - x0)); b.translate((x0 + x1) / 2, yR + (y0 + y1) / 2, 0.14);
+    M.add('piedraClara', enCara(b, cx, cz, ang, 0));
+  }
+  // Escalinata y la reja baja que cierra el atrio.
+  M.add('piedraSombra', P(new THREE.BoxGeometry(W - 1, 0.3, 2.6), 0, 0.15, 1.3));
+  for (let i = -16; i <= 16; i++) {
+    if (Math.abs(i) < 5) continue;
+    M.add('hierro', P(new THREE.BoxGeometry(0.06, 1.0, 0.06), i * 0.5, 0.8, 2.6));
+  }
+  M.add('hierro', P(new THREE.BoxGeometry(W - 1, 0.07, 0.07), 0, 1.25, 2.6));
+  return M.grupo('Puerta de los Apóstoles');
+}
+
+function estatuaEn(M, P, x, y, z, alto) {
+  const cuerpo = new THREE.CapsuleGeometry(alto * 0.17, alto * 0.62, 4, 10); cuerpo.translate(0, alto * 0.48, 0);
+  const cabeza = new THREE.IcosahedronGeometry(alto * 0.12, 2); cabeza.translate(0, alto * 0.98, 0);
+  M.add('estatua', P(cuerpo, x, y, z)); M.add('estatua', P(cabeza, x, y, z));
+}
+
+// ---------------- Plaça Redona ----------------
+function placaRedona(zona) {
+  const M = new Montaje();
+  const { x: cx, z: cz, rIn, rOut, alto } = REDONA;
+  // Las cuatro entradas: donde las calles de OSM llegan al anillo.
+  const huecos = [];
+  for (const c of zona.calles) {
+    if (!c.nombre || /Redona/.test(c.nombre)) continue;
+    for (const [x, z] of c.p) {
+      const r = Math.hypot(x - cx, z - cz);
+      if (r > rIn && r < rOut + 6) { const a = Math.atan2(x - cx, z - cz); if (!huecos.some(h => Math.abs(Math.atan2(Math.sin(h - a), Math.cos(h - a))) < 0.5)) huecos.push(a); }
+    }
+  }
+  const anchoHueco = 4.2 / rIn; // radianes
+  const enHueco = a => huecos.some(h => Math.abs(Math.atan2(Math.sin(h - a), Math.cos(h - a))) < anchoHueco / 2);
+
+  // Módulos de fachada: cada ~3 m (como los vanos reales), salvo en las entradas.
+  const nMod = Math.round(2 * Math.PI * rIn / 3.05);
+  const da = 2 * Math.PI / nMod;
+  const obst = [];
+  const plantaBaja = 4.3, planta = 3.15, pisos = 3;
+  for (let i = 0; i < nMod; i++) {
+    const a0 = i * da, a1 = a0 + da, am = a0 + da / 2;
+    const hueco = enHueco(am);
+    const p0 = [cx + Math.sin(a0) * rIn, cz + Math.cos(a0) * rIn], p1 = [cx + Math.sin(a1) * rIn, cz + Math.cos(a1) * rIn];
+    const q0 = [cx + Math.sin(a0) * rOut, cz + Math.cos(a0) * rOut], q1 = [cx + Math.sin(a1) * rOut, cz + Math.cos(a1) * rOut];
+    // Fachada interior (mira al centro) y exterior, más el tejado del anillo.
+    const quad = (A, B, y0, y1, color) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([A[0], y0, A[1], B[0], y0, B[1], B[0], y1, B[1], A[0], y0, A[1], B[0], y1, B[1], A[0], y1, A[1]], 3));
+      g.computeVertexNormals(); M.add(color, g);
+    };
+    const yBase = hueco ? plantaBaja : 0;
+    quad(p0, p1, yBase, alto, 'redona'); quad(q0, q1, yBase, alto, 'redona');
+    if (hueco) { quad(p0, q0, 0, plantaBaja, 'redonaZocalo'); quad(p1, q1, 0, plantaBaja, 'redonaZocalo'); // paso cubierto
+      const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute([p0[0], plantaBaja, p0[1], p1[0], plantaBaja, p1[1], q1[0], plantaBaja, q1[1], p0[0], plantaBaja, p0[1], q1[0], plantaBaja, q1[1], q0[0], plantaBaja, q0[1]], 3)); t.computeVertexNormals(); M.add('redonaZocalo', t);
+    } else { obst.push([p0, p1]); }
+    // Tejado del anillo (teja) con alero.
+    const r0 = rIn - 0.6, r1 = rOut + 0.3, ym = alto + 2.2;
+    const T = (a, r, y) => [cx + Math.sin(a) * r, y, cz + Math.cos(a) * r];
+    const mid = (rIn + rOut) / 2;
+    const tj = [...T(a0, r0, alto), ...T(a1, r0, alto), ...T(a1, mid, ym), ...T(a0, r0, alto), ...T(a1, mid, ym), ...T(a0, mid, ym),
+      ...T(a0, mid, ym), ...T(a1, mid, ym), ...T(a1, r1, alto), ...T(a0, mid, ym), ...T(a1, r1, alto), ...T(a0, r1, alto)];
+    const gt = new THREE.BufferGeometry(); gt.setAttribute('position', new THREE.Float32BufferAttribute(tj, 3)); gt.computeVertexNormals(); M.add('teja', gt);
+
+    // Detalles en la cara interior: orientación hacia el centro.
+    const angIn = am + Math.PI; // normal hacia dentro
+    const fx = cx + Math.sin(am) * (rIn - 0.02), fz = cz + Math.cos(am) * (rIn - 0.02);
+    const anchoM = 2 * rIn * Math.sin(da / 2);
+    // Pilastras entre módulos y cornisa.
+    const pil = new THREE.BoxGeometry(0.45, alto - plantaBaja, 0.25); pil.translate(-anchoM / 2, plantaBaja + (alto - plantaBaja) / 2, 0.1);
+    M.add('redonaPilastra', enCara(pil, fx, fz, angIn, 0));
+    const corn = new THREE.BoxGeometry(anchoM + 0.05, 0.55, 0.6); corn.translate(0, alto - 0.3, 0.25);
+    M.add('blanco', enCara(corn, fx, fz, angIn, 0));
+    const imp = new THREE.BoxGeometry(anchoM + 0.05, 0.35, 0.35); imp.translate(0, plantaBaja, 0.15);
+    M.add('blanco', enCara(imp, fx, fz, angIn, 0));
+    if (hueco) continue;
+    // Planta baja: tienda con puerta de madera, cartel y toldo de colores alternos.
+    const tienda = new THREE.PlaneGeometry(anchoM * 0.74, 3.1); tienda.translate(0, 1.55, 0.04);
+    M.add('hueco', enCara(tienda, fx, fz, angIn, 0));
+    const marco = new THREE.PlaneGeometry(anchoM * 0.86, 3.45); marco.translate(0, 1.72, 0.02);
+    M.add('madera', enCara(marco, fx, fz, angIn, 0));
+    const zoc = new THREE.PlaneGeometry(anchoM, 0.7); zoc.translate(0, 0.35, 0.01);
+    M.add('redonaZocalo', enCara(zoc, fx, fz, angIn, 0));
+    const colToldo = ['toldoR', 'toldoV', 'toldoA'][i % 3];
+    const toldo = new THREE.PlaneGeometry(anchoM * 0.9, 1.3, 1, 1); toldo.rotateX(-0.9); toldo.translate(0, 3.25, 0.55);
+    M.add(i % 2 ? colToldo : 'toldoB', enCara(toldo, fx, fz, angIn, 0));
+    // Tres pisos: balconera con persiana verde y balcón de forja.
+    for (let k = 0; k < pisos; k++) {
+      const y = plantaBaja + 0.25 + k * planta;
+      const marcoV = new THREE.PlaneGeometry(1.35, 2.35); marcoV.translate(0, y + 1.1, 0.04); M.add('blanco', enCara(marcoV, fx, fz, angIn, 0));
+      const vid = new THREE.PlaneGeometry(1.05, 2.1); vid.translate(0, y + 1.05, 0.06); M.add('vidrio', enCara(vid, fx, fz, angIn, 0));
+      const baja = (i * 7 + k * 3) % 5 / 5; // persiana más o menos bajada
+      const pers = new THREE.PlaneGeometry(1.05, 2.1 * (0.35 + baja * 0.65)); pers.translate(0, y + 2.1 - 1.05 * (0.35 + baja * 0.65), 0.08);
+      M.add('persiana', enCara(pers, fx, fz, angIn, 0));
+      const losa = new THREE.BoxGeometry(1.75, 0.12, 0.6); losa.translate(0, y, 0.3); M.add('blanco', enCara(losa, fx, fz, angIn, 0));
+      const bar = new THREE.BoxGeometry(1.75, 0.06, 0.06); bar.translate(0, y + 0.95, 0.58); M.add('hierro', enCara(bar, fx, fz, angIn, 0));
+      for (let j = -3; j <= 3; j++) { const b = new THREE.BoxGeometry(0.04, 0.9, 0.04); b.translate(j * 0.27, y + 0.5, 0.58); M.add('hierro', enCara(b, fx, fz, angIn, 0)); }
+    }
+  }
+  // Marquesina circular de los puestos (r 14–16,6 m) sobre postes finos.
+  const rm0 = 13.9, rm1 = 16.7, ym = 3.7, seg = 64;
+  const anillo = new THREE.RingGeometry(rm0, rm1, seg, 1); anillo.rotateX(-Math.PI / 2); anillo.translate(cx, ym, cz);
+  M.add('marquesina', anillo);
+  const canto = new THREE.CylinderGeometry(rm1, rm1, 0.35, seg, 1, true); canto.translate(cx, ym - 0.17, cz); M.add('blanco', canto);
+  const canto2 = new THREE.CylinderGeometry(rm0, rm0, 0.35, seg, 1, true); canto2.translate(cx, ym - 0.17, cz); M.add('blanco', canto2);
+  const postes = [];
+  for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI * 2 / 24, x = cx + Math.sin(a) * (rm0 + 0.4), z = cz + Math.cos(a) * (rm0 + 0.4);
+    const p = new THREE.CylinderGeometry(0.09, 0.09, ym, 6); p.translate(x, ym / 2, z); M.add('hierro', p);
+    postes.push({ x, z, r: 0.15 });
+  }
+  // Puestos de mercadillo bajo la marquesina: mostradores con género de colores (lanas, telas, puntillas).
+  for (let k = 0; k < 18; k++) {
+    const a = (k + 0.5) * Math.PI * 2 / 18;
+    if (enHueco(a) || huecos.some(h => Math.abs(Math.atan2(Math.sin(h - a), Math.cos(h - a))) < 0.32)) continue;
+    const r = (rm0 + rm1) / 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+    const mesa = new THREE.BoxGeometry(2.6, 0.9, 1.1); mesa.translate(0, 0.45, 0); M.add('madera', enCara(mesa, x, z, a + Math.PI, 0));
+    for (let j = 0; j < 5; j++) {
+      const bola = new THREE.IcosahedronGeometry(0.2, 1); bola.translate(-1 + j * 0.5, 1.05, (j % 2) * 0.2 - 0.1);
+      M.add(['lana1', 'lana2', 'lana3', 'toldoR', 'toldoV'][(j + k) % 5], enCara(bola, x, z, a + Math.PI, 0));
+    }
+    const tela = new THREE.PlaneGeometry(2.4, 1.2); tela.translate(0, 2.3, -0.5); M.add(['lana2', 'lana1', 'lana3'][k % 3], enCara(tela, x, z, a + Math.PI, 0));
+    postes.push({ x, z, r: 1.1 });
+  }
+  // Fuente central: pilón redondo, pedestal y taza con agua.
+  const pilon = new THREE.CylinderGeometry(3.0, 3.1, 0.6, 32); pilon.translate(cx, 0.3, cz); M.add('piedraClara', pilon);
+  const agua = new THREE.CylinderGeometry(2.75, 2.75, 0.1, 32); agua.translate(cx, 0.55, cz); M.add('agua', agua);
+  const ped = new THREE.CylinderGeometry(0.45, 0.65, 1.8, 12); ped.translate(cx, 1.4, cz); M.add('piedraClara', ped);
+  const taza = new THREE.CylinderGeometry(1.25, 0.35, 0.5, 20); taza.translate(cx, 2.4, cz); M.add('piedraClara', taza);
+  const agua2 = new THREE.CylinderGeometry(1.15, 1.15, 0.06, 20); agua2.translate(cx, 2.62, cz); M.add('agua', agua2);
+  const chorro = new THREE.CylinderGeometry(0.06, 0.12, 1.0, 8); chorro.translate(cx, 3.1, cz); M.add('agua', chorro);
+  postes.push({ x: cx, z: cz, r: 3.2 });
+  return { grupo: M.grupo('Plaça Redona'), obstaculos: obst, postes };
+}
+
 // Ajuste de un polígono regular (centro, radio al vértice y giro) a una planta de OSM.
 function ajustarRegular(p, n) {
   const [cx, cz] = centro(p);
@@ -364,5 +569,15 @@ export function crearMonumentos(zona) {
   if (cim) { const f = ajustarRegular(cim.p, 8); grupo.add(cimborrio(f.cx, f.cz, f.r, f.rot, cim.base, cim.h)); }
   const sc = todos.get(165580724);
   if (sc) { const f = ajustarRegular(sc.p, 6); grupo.add(santaCaterina(f.cx, f.cz, Math.min(f.r, 5), f.rot, sc.h)); }
-  return grupo;
+  // Puerta de los Apóstoles: hastial del brazo norte del crucero. En OSM es el tramo del contorno de la
+  // catedral de (46,3, −164,1) a (57,4, −177,0); mira al noroeste, a la Plaça de la Mare de Déu.
+  {
+    const A = [46.3, -164.1], B = [57.4, -177.0];
+    let nx = -(B[1] - A[1]), nz = B[0] - A[0]; const l = Math.hypot(nx, nz); nx /= l; nz /= l;
+    if (nz > 0) { nx = -nx; nz = -nz; } // hacia la plaza (norte)
+    grupo.add(puertaApostoles((A[0] + B[0]) / 2 + nx * 0.3, (A[1] + B[1]) / 2 + nz * 0.3, Math.atan2(nx, nz)));
+  }
+  const red = placaRedona(zona);
+  grupo.add(red.grupo);
+  return { grupo, obstaculos: red.obstaculos, postes: red.postes };
 }

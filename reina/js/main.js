@@ -8,7 +8,7 @@ import { crearEdificios } from './edificios.js';
 import { crearVegetacion } from './vegetacion.js';
 import { crearMobiliario } from './mobiliario.js';
 import { Jugador } from './jugador.js';
-import { crearMonumentos, SUSTITUIDOS } from './monumentos.js';
+import { crearMonumentos, excluidoDibujo, excluidoColision } from './monumentos.js';
 
 const $ = id => document.getElementById(id);
 const progreso = (t, f) => { $('cargando').textContent = t; $('progreso').style.width = `${Math.round(f * 100)}%`; };
@@ -59,10 +59,12 @@ async function arrancar() {
   escena.add(suelo.malla);
 
   progreso('Edificios, fachadas y balcones', 0.45);
-  const edif = await crearEdificios(zona, suelo.orto, b => SUSTITUIDOS.has(b.id));
+  const edif = await crearEdificios(zona, suelo.orto, excluidoDibujo, excluidoColision);
   escena.add(edif.grupo);
   progreso('Catedral, Micalet y Santa Caterina', 0.55);
-  escena.add(crearMonumentos(zona));
+  const mon = crearMonumentos(zona);
+  escena.add(mon.grupo);
+  edif.obstaculos.push(...mon.obstaculos);
 
   // Consultas de espacio libre (para colocar mobiliario y árboles).
   const rejPol = new Rejilla(20);
@@ -89,7 +91,7 @@ async function arrancar() {
   const mob = await crearMobiliario(zona, cerca, libre);
   escena.add(mob.grupo);
 
-  const postes = [...mob.postes, ...veg.troncos.map(t => ({ x: t.x, z: t.z, r: t.tipo === 2 ? 0.35 : 0.3 }))];
+  const postes = [...mob.postes, ...mon.postes, ...veg.troncos.map(t => ({ x: t.x, z: t.z, r: t.tipo === 2 ? 0.35 : 0.3 }))];
   const jugador = new Jugador(camara, lienzo, edif.obstaculos, postes);
   // Salida: centro de la plaza mirando al Micalet; si cae dentro de algo, busca el hueco libre más cercano.
   const ini = [+(params.get('x') ?? 0), +(params.get('z') ?? 0)];
