@@ -1,13 +1,14 @@
-// Plaça de la Reina · prototipo con la «receta Last Berm»:
-// zona pequeña y muy cuidada + datos reales (OSM, PNOA, arbolado municipal) + escaneos CC0 de Poly Haven
-// + three.js con WebGPU (y WebGL2 de respaldo), sombras suaves, cielo HDRI y niebla de distancia.
+// Plaça de la Reina · prototipo en estilo de dibujos animados con la «receta Last Berm»:
+// zona pequeña y muy cuidada + datos reales (OSM, PNOA, arbolado municipal) + monumentos modelados a medida
+// + three.js con WebGPU (y WebGL2 de respaldo), sombreado de 3 tonos, trazo negro y cielo de dibujo.
 import * as THREE from '../lib/three.js';
-import { R, Rejilla, caja, dentro, fijarAnisotropia } from './util.js';
+import { Rejilla, caja, dentro, fijarAnisotropia } from './util.js';
 import { crearSuelo } from './suelo.js';
 import { crearEdificios } from './edificios.js';
 import { crearVegetacion } from './vegetacion.js';
 import { crearMobiliario } from './mobiliario.js';
 import { Jugador } from './jugador.js';
+import { crearMonumentos, SUSTITUIDOS } from './monumentos.js';
 
 const $ = id => document.getElementById(id);
 const progreso = (t, f) => { $('cargando').textContent = t; $('progreso').style.width = `${Math.round(f * 100)}%`; };
@@ -22,8 +23,7 @@ async function arrancar() {
   const webgpu = !!renderer.backend.isWebGPUBackend;
   renderer.setPixelRatio(Math.min(devicePixelRatio, calidad === 'alta' ? 2 : calidad === 'media' ? 1.5 : 1));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.78;
+  renderer.toneMapping = THREE.NoToneMapping; // colores de dibujo tal cual
   renderer.shadowMap.enabled = calidad !== 'baja';
   renderer.shadowMap.type = THREE.PCFShadowMap;
   fijarAnisotropia(calidad === 'baja' ? 2 : 8);
@@ -35,43 +35,34 @@ async function arrancar() {
   progreso('Datos de OpenStreetMap y PNOA', 0.12);
   const zona = await (await fetch('datos/zona.json')).json();
 
-  // Cielo HDRI real (Poly Haven) como fondo y como luz ambiente; el sol direccional sale de su posición.
+  // Cielo de dibujo: degradado azul y nubes de algodón; sol de tarde desde el suroeste.
   progreso('Cielo', 0.2);
-  const [hdr, cieloInfo] = await Promise.all([
-    new THREE.HDRLoader().loadAsync(`${R}cielo.hdr`),
-    (await fetch(`${R}cielo.json`)).json(),
-  ]);
-  hdr.mapping = THREE.EquirectangularReflectionMapping;
-  escena.background = hdr; escena.environment = hdr;
-  escena.environmentIntensity = 0.85; escena.backgroundIntensity = 1.0;
-  // Giro del cielo para que el sol entre desde el suroeste (tarde de verano): las fachadas de la plaza quedan iluminadas.
-  const giro = +(params.get('giro') ?? 2.2);
-  escena.backgroundRotation.y = giro; escena.environmentRotation.y = giro;
-  const { u, v } = cieloInfo.sol;
-  const elev = (0.5 - v) * Math.PI, azim = (u - 0.5) * Math.PI * 2;
-  const dirSol = new THREE.Vector3(Math.cos(azim) * Math.cos(elev), Math.sin(elev), Math.sin(azim) * Math.cos(elev));
-  dirSol.applyEuler(new THREE.Euler(0, giro, 0));
-  // Que el sol nunca quede demasiado bajo (sombras infinitas) ni cenital.
-  if (dirSol.y < 0.45) { dirSol.y = 0.45; dirSol.normalize(); }
+  const { positionWorldDirection, mix: mixT, vec3: v3, smoothstep: sm, max: mx } = THREE.TSL;
+  const altura = mx(positionWorldDirection.y, 0);
+  escena.backgroundNode = mixT(v3(0.66, 0.85, 0.97), v3(0.2, 0.52, 0.92), sm(0.0, 0.55, altura));
+  escena.add(crearNubes());
+  const dirSol = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
 
-  const sol = new THREE.DirectionalLight(0xffeed6, 2.7);
+  const sol = new THREE.DirectionalLight(0xfff4e0, 2.4);
   sol.castShadow = true;
   const tamSombra = calidad === 'alta' ? 4096 : 2048;
   sol.shadow.mapSize.set(tamSombra, tamSombra);
   const S = 110;
   Object.assign(sol.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 700 });
-  sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = 2.5;
+  sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = 1;
   escena.add(sol, sol.target);
-  escena.add(new THREE.HemisphereLight(0xcfe3ff, 0x8a7a66, 0.25));
-  escena.fog = new THREE.Fog(0xaebccb, 260, 1500);
+  escena.add(new THREE.HemisphereLight(0xdcecff, 0xb8a58c, 1.1));
+  escena.fog = new THREE.Fog(0xa8d8f8, 320, 1100);
 
-  progreso('Suelo: ortofoto y losas', 0.3);
+  progreso('Suelo de la plaza', 0.3);
   const suelo = await crearSuelo(zona);
   escena.add(suelo.malla);
 
   progreso('Edificios, fachadas y balcones', 0.45);
-  const edif = await crearEdificios(zona, suelo.orto);
+  const edif = await crearEdificios(zona, suelo.orto, b => SUSTITUIDOS.has(b.id));
   escena.add(edif.grupo);
+  progreso('Catedral, Micalet y Santa Caterina', 0.55);
+  escena.add(crearMonumentos(zona));
 
   // Consultas de espacio libre (para colocar mobiliario y árboles).
   const rejPol = new Rejilla(20);
@@ -108,29 +99,43 @@ async function arrancar() {
   }
   if (params.has('yaw')) jugador.yaw = +params.get('yaw');
   if (params.has('pitch')) jugador.pitch = +params.get('pitch');
-  if (params.get('modo') === 'dron') jugador.cambiarModo();
+  if (params.get('modo') === 'dron') { jugador.cambiarModo(); if (params.has('dist')) jugador.dron.dist = +params.get('dist'); }
 
   progreso('Compilando sombreadores', 0.9);
   jugador.actualizar(0);
   await renderer.compileAsync(escena, camara);
 
-  // Posproceso: oclusión ambiental GTAO (sombras de contacto) sobre el render de la escena.
+  // Posproceso: trazo negro de dibujo donde cambia la profundidad o la orientación de las superficies.
   let tuberia = null;
-  if (calidad !== 'baja' && !params.has('sinao')) {
+  if (!params.has('sintrazo')) {
     try {
-      const { pass, mrt, normalView, output, screenUV, builtinAOContext } = THREE.TSL;
-      const previo = THREE.TSL.pass(escena, camara);
-      previo.transparent = false;
-      previo.setMRT(mrt({ output: normalView }));
-      const ao = THREE.ao(previo.getTextureNode('depth'), previo.getTextureNode(), camara);
-      ao.radius.value = 1.6; ao.distanceExponent.value = 1.4; ao.thickness.value = 1.2;
-      if (calidad !== 'alta') ao.resolutionScale = 0.5;
+      const { pass, mrt, normalView, output, uv, vec2, vec4, float, abs, max, dot, smoothstep, mix, screenSize, Fn, perspectiveDepthToViewZ, cameraNear, cameraFar } = THREE.TSL;
       const escenaPase = pass(escena, camara);
-      escenaPase.contextNode = builtinAOContext(ao.getTextureNode().sample(screenUV).r);
+      escenaPase.setMRT(mrt({ output, normal: normalView }));
+      const col = escenaPase.getTextureNode('output');
+      const nor = escenaPase.getTextureNode('normal');
+      const profT = escenaPase.getTextureNode('depth');
+      const prof = { sample: q => perspectiveDepthToViewZ(profT.sample(q).r, cameraNear, cameraFar) };
+      const grosor = float(Math.max(1, Math.round(renderer.getPixelRatio())));
+      const trazo = Fn(() => {
+        const p = uv(), d = vec2(grosor, grosor).div(screenSize);
+        const z0 = prof.sample(p).negate();
+        const n0 = nor.sample(p).xyz;
+        let bordeZ = float(0), bordeN = float(0);
+        for (const o of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const q = p.add(d.mul(vec2(o[0], o[1])));
+          const z = prof.sample(q).negate();
+          bordeZ = max(bordeZ, abs(z.sub(z0)).div(z0.mul(0.012).add(0.08)));
+          bordeN = max(bordeN, float(1).sub(dot(n0, nor.sample(q).xyz)));
+        }
+        // Las líneas se adelgazan con la distancia para no ensuciar el horizonte.
+        const lejos = smoothstep(300, 800, z0);
+        const e = max(smoothstep(0.9, 1.4, bordeZ), smoothstep(0.35, 0.6, bordeN)).mul(float(1).sub(lejos));
+        return mix(col, vec4(0.06, 0.05, 0.08, 1), e);
+      });
       tuberia = new THREE.RenderPipeline(renderer);
-      tuberia.outputNode = escenaPase;
-      void output;
-    } catch (e) { console.warn('Sin oclusión ambiental:', e); tuberia = null; }
+      tuberia.outputNode = trazo();
+    } catch (e) { console.warn('Sin trazo de dibujo:', e); tuberia = null; }
   }
 
   $('carga').classList.add('fuera');
@@ -160,6 +165,26 @@ async function arrancar() {
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).
+// Nubes de algodón: racimos de esferas blancas lejos, alrededor de la plaza.
+function crearNubes() {
+  const grupo = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(1, 3);
+  const mat = new THREE.MeshToonNodeMaterial({ color: 0xffffff, fog: false });
+  mat.emissive = new THREE.Color(0x9fb6c8);
+  let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const lista = [];
+  for (let i = 0; i < 26; i++) {
+    const a = r() * Math.PI * 2, d = 700 + r() * 600, h = 160 + r() * 220, t = 40 + r() * 40;
+    for (let k = 0; k < 6; k++) lista.push([Math.cos(a) * d + (k - 2.5) * t * 0.6, h + (k % 2) * t * 0.25 + (k === 2 || k === 3 ? t * 0.3 : 0), Math.sin(a) * d + (r() - 0.5) * t * 0.5, t * (0.45 + r() * 0.35)]);
+  }
+  const im = new THREE.InstancedMesh(geo, mat, lista.length);
+  const m = new THREE.Matrix4();
+  lista.forEach(([x, y, z, e], i) => { m.makeScale(e * 1.3, e * 0.8, e); m.setPosition(x, y, z); im.setMatrixAt(i, m); });
+  im.computeBoundingSphere();
+  grupo.add(im);
+  return grupo;
+}
+
 function nombreLugar(zona, p) {
   let mejor = '', dmin = 25;
   for (const c of zona.calles) {

@@ -1,7 +1,10 @@
 // Mobiliario urbano escaneado (Poly Haven) en las posiciones reales de OpenStreetMap:
 // bancos, farolas, papeleras, terrazas de bares y cafés, macetas y arbustos. Todo instanciado.
 import * as THREE from '../lib/three.js';
-import { R, azar, dentro } from './util.js';
+import { R, azar, dentro, toon } from './util.js';
+
+// Colores de dibujo por modelo (las hojas conservan su silueta recortada).
+const COLORES = { farola: '#2c3e50', banco: '#a0612f', terraza: '#f2f2ee', papelera: '#2e7d4f', maceta: '#d0703c', arbusto: '#4f9a32' };
 
 const MODELOS = ['farola', 'banco', 'terraza', 'papelera', 'maceta', 'arbusto'];
 
@@ -12,7 +15,12 @@ async function cargarModelos() {
   await Promise.all(MODELOS.map(n => new Promise(ok => loader.load(`${R}mod/${n}.glb`, g => {
     g.scene.updateMatrixWorld(true);
     const piezas = [];
-    g.scene.traverse(o => { if (o.isMesh) piezas.push({ geo: o.geometry, mat: o.material, m: o.matrixWorld.clone() }); });
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const old = o.material, hoja = /leaf|leaves|foliage|plant/i.test(old.name || '') || (old.alphaTest > 0 || old.transparent);
+      const mat = hoja ? toon('#5aa83a', { map: old.map, alphaTest: 0.5, side: THREE.DoubleSide }) : toon(COLORES[n]);
+      piezas.push({ geo: o.geometry, mat, m: o.matrixWorld.clone() });
+    });
     const bb = new THREE.Box3().setFromObject(g.scene);
     out[n] = { piezas, bb };
     ok();
@@ -55,7 +63,7 @@ export async function crearMobiliario(zona, cerca, libre) {
     if (tipo === 'terraza') {
       // Dos o tres mesas delante del local, en paralelo a la fachada.
       const ang = s.ang ?? r() * 6.28, tx = Math.cos(ang), tz = -Math.sin(ang);
-      const n = 2 + Math.floor(r() * 2);
+      const n = 1 + Math.floor(r() * 2);
       for (let k = 0; k < n; k++) {
         const d = (k - (n - 1) / 2) * 2.3;
         const x = s.x + tx * d, z = s.z + tz * d;

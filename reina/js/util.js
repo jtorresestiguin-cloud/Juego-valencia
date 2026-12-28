@@ -70,3 +70,21 @@ export function mezclarGeometrias(lista) {
   for (const x of lista) x.dispose();
   return g;
 }
+
+// ---------- Estilo de dibujos animados ----------
+// Rampa de luz de 3 tonos (sombra, medio, luz) para el sombreado «cel».
+let rampa = null;
+export function rampaToon() {
+  if (rampa) return rampa;
+  const d = new Uint8Array([70, 70, 70, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
+  rampa = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  rampa.minFilter = rampa.magFilter = THREE.NearestFilter;
+  rampa.generateMipmaps = false; rampa.needsUpdate = true;
+  return rampa;
+}
+// Material de dibujo: color plano (o nodo TSL) con sombreado de 3 tonos.
+export function toon(color, extra = {}) {
+  const m = new THREE.MeshToonNodeMaterial({ gradientMap: rampaToon(), ...extra });
+  if (color && color.isNode) m.colorNode = color; else m.color = new THREE.Color(color ?? '#ffffff');
+  return m;
+}

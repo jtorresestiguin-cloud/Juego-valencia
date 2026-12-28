@@ -1,60 +1,49 @@
-// Suelo: ortofoto PNOA real (color de lejos) + texturas escaneadas de Poly Haven (detalle de cerca),
-// elegidas con una máscara sacada de OpenStreetMap (calzada, césped, losas de la plaza).
+// Suelo en estilo dibujo: colores planos según la máscara de OpenStreetMap (plaza, calzada, césped),
+// juntas de losas dibujadas y bordillos; la ortofoto PNOA solo matiza el tono muy suavemente.
 import * as THREE from '../lib/three.js';
-import { pbr, textura } from './util.js';
+import { textura, toon } from './util.js';
 
-const { texture, positionWorld, vec2, vec3, vec4, float, mix, smoothstep, clamp, luminance, normalMap, max, cameraPosition, length } = THREE.TSL;
+const { texture, positionWorld, vec2, vec3, float, mix, smoothstep, fract, max, min, clamp, luminance, fwidth, hash, floor } = THREE.TSL;
 
 export async function crearSuelo(zona) {
   const o = zona.orto;
-  const [orto, mascara, losa, asfalto, cesped] = await Promise.all([
+  const [orto, mascara] = await Promise.all([
     textura('datos/orto.jpg', { color: true, repetir: false, flipY: false }),
     textura('datos/mascara.png', { repetir: false, flipY: false }),
-    pbr('losa'), pbr('asfalto'), pbr('cesped'),
   ]);
-  orto.generateMipmaps = true; orto.minFilter = THREE.LinearMipmapLinearFilter;
 
-  const ancho = o.x1 - o.x0, largo = o.z1 - o.z0;
-  const uvOrto = vec2(positionWorld.x.sub(o.x0).div(ancho), positionWorld.z.sub(o.z0).div(largo));
-  const dentroOrto = clamp(uvOrto.x.mul(float(1).sub(uvOrto.x)).mul(uvOrto.y.mul(float(1).sub(uvOrto.y))).mul(400), 0, 1);
-
+  const uvOrto = vec2(positionWorld.x.sub(o.x0).div(o.x1 - o.x0), positionWorld.z.sub(o.z0).div(o.z1 - o.z0));
   const m = texture(mascara, uvOrto);
-  const calzada = smoothstep(0.25, 0.75, m.r), verde = smoothstep(0.25, 0.75, m.g);
+  const calzada = smoothstep(0.45, 0.55, m.r), verde = smoothstep(0.45, 0.55, m.g), agua = smoothstep(0.45, 0.55, m.b);
+  // Bordillo: el borde de la calzada (donde la máscara pasa de 0 a 1) se pinta como una línea clara.
+  const bordillo = smoothstep(0.2, 0.35, m.r).mul(float(1).sub(smoothstep(0.42, 0.5, m.r)));
 
-  // Coordenadas de detalle en metros: losas de 2,4 m, asfalto de 4 m y césped de 3 m.
-  const uL = positionWorld.xz.div(2.4), uA = positionWorld.xz.div(4.0), uC = positionWorld.xz.div(3.0);
-  const cL = texture(losa.color, uL).rgb.div(vec3(...losa.media)), cA = texture(asfalto.color, uA).rgb.div(vec3(...asfalto.media)), cC = texture(cesped.color, uC).rgb.div(vec3(...cesped.media));
-  const detalle = mix(mix(cL, cA, calzada), cC, verde);
+  // Losas de la plaza: 1,2 × 0,8 m a matajunta, con juntas finas y alguna losa algo distinta.
+  const p = positionWorld.xz;
+  const fila = floor(p.y.div(0.8));
+  const px = p.x.add(fila.mul(0.6));
+  const ju = fract(px.div(1.2)), jv = fract(p.y.div(0.8));
+  const aa = max(fwidth(px.div(1.2)), 0.004).mul(1.5);
+  const junta = max(float(1).sub(smoothstep(0.0, aa.add(0.015), min(ju, float(1).sub(ju)))), float(1).sub(smoothstep(0.0, aa.add(0.02), min(jv, float(1).sub(jv)))));
+  const vari = hash(floor(px.div(1.2)).add(fila.mul(97))).mul(0.06);
+  const losa = vec3(0.74, 0.69, 0.6).mul(float(0.97).add(vari)).mul(mix(float(1), float(0.78), junta));
 
-  // Color de la ortofoto, suavizado para que su sombra horneada no pelee con las sombras en tiempo real.
-  const cO = texture(orto, uvOrto).rgb;
-  const cOsuave = texture(orto, uvOrto).level(4).rgb;
-  const lum = max(luminance(cOsuave), 0.02);
-  const tono = cO.div(max(luminance(cO), 0.02)).mul(mix(lum, 0.075, 0.7).mul(0.85));
-  // Base por tipo cuando la ortofoto falla (fuera de la zona) o para corregir el tono.
-  const base = mix(mix(vec3(0.16, 0.15, 0.135), vec3(0.06, 0.058, 0.055), calzada), vec3(0.07, 0.09, 0.035), verde);
-  const color = mix(base, mix(base, tono, 0.75), dentroOrto).mul(detalle);
+  const asfalto = vec3(0.30, 0.31, 0.35);
+  const cesped = mix(vec3(0.36, 0.66, 0.2), vec3(0.42, 0.72, 0.24), hash(floor(p.x.div(2)).add(floor(p.y.div(2)).mul(31))).mul(0.5));
+  const agua2 = vec3(0.3, 0.65, 0.9);
 
-  // Más detalle cerca, más ortofoto lejos (evita repeticiones visibles desde la azotea).
-  const dist = length(cameraPosition.xz.sub(positionWorld.xz));
-  const lejos = smoothstep(60, 260, dist);
-  const colorFinal = mix(color, mix(base, cO.mul(0.75), dentroOrto), lejos.mul(0.7));
+  // La ortofoto, muy diluida, da manchas suaves de «vida» sin realismo fotográfico.
+  const cO = texture(orto, uvOrto).level(5).rgb;
+  const matiz = mix(float(0.92), float(1.08), clamp(luminance(cO).mul(2.2), 0, 1));
 
-  const nL = texture(losa.normal, uL), nA = texture(asfalto.normal, uA), nC = texture(cesped.normal, uC);
-  const nMix = mix(mix(nL, nA, calzada), nC, verde);
-  const rL = texture(losa.arm, uL), rA = texture(asfalto.arm, uA), rC = texture(cesped.arm, uC);
-  const arm = mix(mix(rL, rA, calzada), rC, verde);
-
-  const mat = new THREE.MeshStandardNodeMaterial();
-  mat.colorNode = colorFinal;
-  mat.normalNode = normalMap(mix(nMix, vec4(0.5, 0.5, 1, 1), lejos));
-  mat.roughnessNode = mix(arm.g, float(0.85), lejos).mul(0.95);
-  mat.metalnessNode = float(0);
-  mat.aoNode = mix(arm.r, float(1), lejos);
+  let color = mix(mix(losa, asfalto, calzada), cesped, verde);
+  color = mix(color, agua2, agua);
+  color = mix(color, vec3(0.88, 0.86, 0.8), bordillo);
+  color = color.mul(mix(matiz, float(1), verde));
 
   const geo = new THREE.PlaneGeometry(4000, 4000, 1, 1);
   geo.rotateX(-Math.PI / 2);
-  const suelo = new THREE.Mesh(geo, mat);
+  const suelo = new THREE.Mesh(geo, toon(color));
   suelo.receiveShadow = true;
   suelo.name = 'suelo';
   return { malla: suelo, orto };

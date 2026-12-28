@@ -1,20 +1,27 @@
-// Edificios de OSM (con sus «building:part»: torres, cúpulas, naves) extruidos a su altura real.
-// Fachadas procedurales sobre enlucido y sillería escaneados (Poly Haven): plantas, ventanas con molduras,
-// persianas valencianas de librillo, balcones de forja, comercios en planta baja y medianeras ciegas.
-// Los tejados llevan la ortofoto PNOA proyectada desde arriba: cada azotea tiene su color real.
+// Edificios de OSM (con sus «building:part»: torres, cúpulas, naves) extruidos a su altura real,
+// en estilo de dibujos animados: fachadas de colores planos con ventanas, persianas valencianas,
+// balcones de forja, comercios en planta baja y medianeras ciegas, todo con trazo negro dibujado.
+// El color del tejado (teja o azotea) se decide mirando la ortofoto PNOA real.
 import * as THREE from '../lib/three.js';
-import { pbr, azar, dentro, centro, caja, Rejilla, mezclarGeometrias } from './util.js';
+import { azar, dentro, centro, caja, Rejilla, mezclarGeometrias, toon } from './util.js';
 
-const { texture, attribute, uv, positionWorld, vec2, vec3, vec4, float, mix, step, smoothstep, fract, floor, abs, min, max, clamp, hash, normalMap, fwidth, luminance, sin } = THREE.TSL;
+const { texture, attribute, uv, positionWorld, vec2, vec3, float, mix, step, smoothstep, fract, floor, abs, min, max, hash, fwidth } = THREE.TSL;
 
-// Colores de fachada típicos de Ciutat Vella (lineales aproximados).
-const PALETA = ['#e8dcc4', '#e3c99a', '#d9b48a', '#efe6d4', '#d6a77a', '#e6cfa8', '#c9a27e', '#f0e2c0', '#dcc6a6', '#b98d6a', '#e9d7b9', '#d8bfa0'].map(c => new THREE.Color(c));
-const PERSIANAS = ['#3f5b3e', '#4c6a4a', '#5b4532', '#6e5a43', '#2f4a3a', '#7b6a55'].map(c => new THREE.Color(c));
+// Paleta de fachadas de dibujo: colores vivos inspirados en Ciutat Vella.
+const PALETA = ['#f2c46d', '#f4a582', '#f7dc9c', '#e98f6f', '#f6e7c8', '#9fd3c7', '#f3b5b8', '#e8c07d', '#c9e4a6', '#f9d48b', '#d7b7e8', '#f0a868'].map(c => new THREE.Color(c));
+const PERSIANAS = ['#2f8a4e', '#3a9d5d', '#22764a', '#8a5a33', '#2b6f8f', '#7a4b2a'].map(c => new THREE.Color(c));
 
 function alturaUtil(b) { return b.h - b.base; }
 
-export async function crearEdificios(zona, orto) {
-  const [enlucido, sillar, teja] = await Promise.all([pbr('enlucido'), pbr('sillar'), pbr('teja')]);
+export async function crearEdificios(zona, orto, excluir = () => false) {
+  // ¿Teja o azotea? Se mira la foto aérea real dentro de la planta de cada edificio (color rojizo = teja).
+  const muestra = await muestreadorOrto(zona.orto);
+  const esTeja = p => {
+    const [cx, cz] = centro(p); let r = 0, g = 0;
+    const pts = [[cx, cz], ...p.map(([x, z]) => [cx + (x - cx) * 0.55, cz + (z - cz) * 0.55])];
+    for (const [x, z] of pts) { const c = muestra(x, z); r += c[0]; g += c[1]; }
+    return r / Math.max(g, 1) > 1.12;
+  };
 
   // Partes heredan el carácter histórico y el nombre del edificio que las contiene.
   const rejB = new Rejilla(25);
@@ -24,7 +31,7 @@ export async function crearEdificios(zona, orto) {
     const [cx, cz] = centro(pt.p);
     for (const b of rejB.cerca(cx, cz)) if (dentro(cx, cz, b.p)) { pt.historico ||= b.historico; pt.nombre ||= b.nombre; pt.padre = b; break; }
   }
-  const dibujar = [...zona.edificios.filter(b => !b.soloContorno), ...zona.partes];
+  const dibujar = [...zona.edificios.filter(b => !b.soloContorno), ...zona.partes].filter(b => !excluir(b));
   const rejD = new Rejilla(25);
   for (const b of dibujar) rejD.meter(b, b.caja);
 
@@ -39,7 +46,7 @@ export async function crearEdificios(zona, orto) {
   }
 
   const pos = [], nor = [], uvs = [], ven = [], dat = [], tin = [], lim = [], idx = [];
-  const techos = { pos: [], uv: [], idx: [] };
+  const techos = { pos: [], clase: [], idx: [] };
   const balcones = [];
   let nv = 0;
 
@@ -60,7 +67,7 @@ export async function crearEdificios(zona, orto) {
     const anchoV = hist ? 1.3 + r() * 0.3 : 1.0 + r() * 0.25;
     const paso = hist ? 4.2 + r() * 1.6 : 2.7 + r() * 0.9;
     const conBalcones = !hist && r() < 0.78;
-    const tinte = b.color && /^#|^[a-z]+$/i.test(b.color) ? safeColor(b.color) : (hist ? new THREE.Color('#d9c4a0') : PALETA[Math.floor(r() * PALETA.length)].clone());
+    const tinte = hist ? new THREE.Color('#e6b56a') : PALETA[Math.floor(r() * PALETA.length)].clone();
     const persiana = PERSIANAS[Math.floor(r() * PERSIANAS.length)];
     const semilla = r();
 
@@ -81,7 +88,7 @@ export async function crearEdificios(zona, orto) {
       if (ocultoAbajo && ocultoArriba && hU < 30) continue; // totalmente oculto
 
       // Ventanas solo en fachadas expuestas y lo bastante largas.
-      const nVent = !ocultoAbajo && !iglesia ? Math.floor(L / paso) : 0;
+      const nVent = !ocultoAbajo ? Math.floor(L / (iglesia ? 6.5 : paso)) : 0;
       const pasoLado = nVent ? L / nVent : 0;
       const y0 = b.base, y1 = muroArriba;
 
@@ -100,7 +107,7 @@ export async function crearEdificios(zona, orto) {
       else idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
 
       // Balcones en las ventanas de las plantas altas (los mismos huecos que dibuja el sombreador).
-      if (conBalcones && nVent) {
+      if (conBalcones && nVent && !iglesia) {
         const nPlantas = Math.floor((muroArriba - pretil - 0.8 - (b.base + baja)) / planta);
         for (let k = 0; k < nPlantas; k++) {
           const y = b.base + baja + k * planta + 0.12;
@@ -115,19 +122,20 @@ export async function crearEdificios(zona, orto) {
 
     // Techos: azotea plana, cúpula o pirámide (Micalet, campanarios).
     const yT = plano ? b.h - pretil : yTecho;
-    if (plano) planoTecho(techos, p, yT);
+    if (plano) planoTecho(techos, p, yT, esTeja(p) ? 3 : 0);
     else if (b.forma === 'dome' || b.forma === 'onion') cupula(techos, p, yT, b.techo);
     else piramide(techos, p, yT, b.techo);
-    if (pretil) planoTecho(techos, p, b.h); // remate del pretil (se ve desde lejos como borde)
   }
 
-  // ---------- Material de fachada (TSL) ----------
+  // ---------- Material de fachada de dibujo (TSL) ----------
   const V = attribute('ventana', 'vec4'), D = attribute('datos', 'vec4'), T = attribute('tinte', 'vec4'), Lm = attribute('limites', 'vec4');
   const u = uv().x, y = uv().y;
   const paso = V.x, planta = V.y, baja = V.z, anchoV = V.w;
   const hist = D.y, iglesia = D.z, balcon = D.w;
-  const aa = max(fwidth(u), 0.002).mul(1.2);
+  const aa = max(fwidth(u), 0.003);
+  // Caja suave (antialias) y su trazo: una línea negra de ~6 cm en el borde.
   const cajaS = (d, medio) => float(1).sub(smoothstep(medio.sub(aa), medio.add(aa), abs(d)));
+  const borde = (d, medio, g = 0.06) => cajaS(d, medio.add(g)).sub(cajaS(d, medio)).max(0);
 
   const hayV = step(0.5, paso);
   const cu = u.div(max(paso, 0.01));
@@ -136,57 +144,82 @@ export async function crearEdificios(zona, orto) {
   const iPlanta = floor(yy.div(planta)), fy = yy.sub(iPlanta.mul(planta));
   const arriba = step(0, yy).mul(step(y, Lm.y.sub(0.9)));
   const altoV = min(planta.mul(0.66), 2.35);
-  const sueloV = mix(float(0.15), float(0.95), max(float(1).sub(balcon), hist)); // puerta balconera o ventana
-  const enVentana = cajaS(xu, anchoV.mul(0.5)).mul(smoothstep(sueloV.sub(aa), sueloV.add(aa), fy)).mul(float(1).sub(smoothstep(sueloV.add(altoV).sub(aa), sueloV.add(altoV).add(aa), fy))).mul(arriba).mul(hayV);
-  const enMarco = cajaS(xu, anchoV.mul(0.5).add(0.16)).mul(smoothstep(sueloV.sub(0.14), sueloV.sub(0.1), fy)).mul(float(1).sub(smoothstep(sueloV.add(altoV).add(0.16), sueloV.add(altoV).add(0.2), fy))).mul(arriba).mul(hayV).sub(enVentana).max(0);
+  const sueloV = mix(float(0.15), float(0.95), max(float(1).sub(balcon), hist));
+  const cy = fy.sub(sueloV.add(altoV.mul(0.5)));            // vertical centrado en la ventana
+  const noIg = float(1).sub(iglesia);
+  const enVentana = cajaS(xu, anchoV.mul(0.5)).mul(cajaS(cy, altoV.mul(0.5))).mul(arriba).mul(hayV).mul(noIg);
+  const enMarco = cajaS(xu, anchoV.mul(0.5).add(0.14)).mul(cajaS(cy, altoV.mul(0.5).add(0.14))).mul(arriba).mul(hayV).mul(noIg).sub(enVentana).max(0);
+  const trazoV = max(borde(xu, anchoV.mul(0.5).add(0.14)).mul(cajaS(cy, altoV.mul(0.5).add(0.2))), borde(cy, altoV.mul(0.5).add(0.14)).mul(cajaS(xu, anchoV.mul(0.5).add(0.2)))).mul(arriba).mul(hayV).mul(noIg);
   const rv = hash(iu.mul(17).add(iPlanta.mul(131)).add(D.x.mul(1000)));
-  const cerrada = mix(rv.mul(0.85), float(1), step(rv, 0.3)); // fracción de persiana bajada
-  const enPersiana = enVentana.mul(step(sueloV.add(altoV.mul(float(1).sub(cerrada))), fy)).mul(float(1).sub(hist));
-  const lamas = mix(float(0.7), float(1.0), step(0.45, fract(fy.mul(13))));
+  const cerrada = mix(rv.mul(0.85), float(1), step(rv, 0.3));
+  const limPers = sueloV.add(altoV.mul(float(1).sub(cerrada)));
+  const enPersiana = enVentana.mul(step(limPers, fy)).mul(float(1).sub(hist));
+  const lamas = mix(float(0.82), float(1.0), step(0.3, fract(fy.mul(7))));
   const colPersiana = vec3(Lm.z, Lm.w, T.w).mul(lamas);
-  const rv2 = hash(rv.mul(91.7));
-  const vidrio = mix(vec3(0.025, 0.03, 0.035), vec3(0.09, 0.07, 0.05), rv2.mul(0.6));
+  // Vidrio de dibujo: azul claro con el típico reflejo en diagonal.
+  const diag = fract(xu.add(fy).mul(0.9).add(rv));
+  const vidrio = mix(vec3(0.38, 0.62, 0.86), vec3(0.75, 0.9, 1.0), step(diag, 0.18));
+  const cruz = max(cajaS(xu, float(0.035)), cajaS(cy, float(0.035))).mul(enVentana);
 
-  // Planta baja: escaparates, portales y persianas metálicas de comercio.
+  // Planta baja: escaparates, portales y persianas metálicas.
   const enBaja = step(y, Lm.x.add(baja)).mul(step(0.5, baja)).mul(float(1).sub(iglesia));
   const anchoT = min(paso.mul(0.78), 2.7);
-  const enTienda = cajaS(xu, anchoT.mul(0.5)).mul(step(0.12, y.sub(Lm.x))).mul(float(1).sub(smoothstep(baja.sub(0.95), baja.sub(0.9), y.sub(Lm.x)))).mul(enBaja).mul(hayV);
+  const altoT = baja.sub(1.0);
+  const ct = y.sub(Lm.x).sub(altoT.mul(0.5).add(0.1));
+  const enTienda = cajaS(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5))).mul(enBaja).mul(hayV);
+  const trazoT = max(borde(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5).add(0.06))), borde(ct, altoT.mul(0.5)).mul(cajaS(xu, anchoT.mul(0.5).add(0.06)))).mul(enBaja).mul(hayV);
   const rt = hash(iu.mul(7.3).add(D.x.mul(333)));
   const metal = step(rt, 0.28);
-  const colTienda = mix(mix(vec3(0.03, 0.03, 0.03), vec3(0.16, 0.11, 0.07), rt), vec3(0.33, 0.33, 0.32).mul(mix(float(0.75), float(1), step(0.5, fract(y.mul(9))))), metal);
+  const toldo = step(0.72, rt); // algunos comercios con toldo de rayas
+  const colTienda = mix(vec3(0.18, 0.2, 0.32), vec3(0.62, 0.64, 0.68).mul(mix(float(0.85), float(1), step(0.5, fract(y.mul(5))))), metal);
+  const yToldo = y.sub(Lm.x).sub(altoT.add(0.1));
+  const enToldo = cajaS(xu, anchoT.mul(0.5).add(0.2)).mul(step(0, yToldo)).mul(step(yToldo, 0.55)).mul(toldo).mul(enBaja).mul(hayV);
+  const rayas = mix(vec3(0.85, 0.2, 0.2), vec3(0.97, 0.95, 0.9), step(0.5, fract(u.mul(1.6))));
 
-  // Muro: enlucido teñido o sillería; zócalo de piedra; imposta entre plantas; cornisa; suciedad de calle.
-  const uvM = vec2(u, y).div(3.2), uvS = vec2(u, y).div(4.5);
-  const cE = texture(enlucido.color, uvM).rgb.div(vec3(...enlucido.media)).mul(T.xyz).mul(0.72);
-  const cS = texture(sillar.color, uvS).rgb.div(vec3(...sillar.media)).mul(vec3(0.66, 0.56, 0.42));
-  let muro = mix(cE, cS, hist);
-  const zocalo = step(y.sub(Lm.x), 0.9).mul(float(1).sub(hist));
-  muro = mix(muro, texture(sillar.color, uvS).rgb.div(vec3(...sillar.media)).mul(vec3(0.38, 0.34, 0.29)), zocalo);
-  const imposta = float(1).sub(smoothstep(0.08, 0.12, abs(fy.sub(0.02)))).mul(arriba).mul(float(1).sub(hist)).mul(0.35);
-  const cornisa = smoothstep(Lm.y.sub(0.75), Lm.y.sub(0.7), y).mul(float(1).sub(smoothstep(Lm.y.sub(0.35), Lm.y.sub(0.3), y)));
-  muro = mix(muro, muro.mul(1.25).min(0.9), max(imposta, cornisa.mul(0.8)));
-  const marco = mix(vec3(0.62, 0.58, 0.5), vec3(0.55, 0.47, 0.36), hist);
-  const suciedad = mix(float(0.72), float(1), smoothstep(0, 3.5, y.sub(Lm.x)));
-  const churretes = mix(float(0.92), float(1), smoothstep(0.2, 0.8, sin(u.mul(3.1).add(hash(iu).mul(6))).mul(0.5).add(0.5)));
+  // Muro: color plano del edificio, zócalo más oscuro, imposta y cornisa claras con trazo.
+  const base = T.xyz;
+  let muro = mix(base, base.mul(0.62), step(y.sub(Lm.x), 0.9).mul(float(1).sub(hist)));
+  // sillares dibujados en los históricos
+  const sv = fract(y.div(0.55)), su = fract(u.div(1.1).add(floor(y.div(0.55)).mul(0.5)));
+  const junta = max(float(1).sub(smoothstep(0, 0.06, min(sv, float(1).sub(sv)))), float(1).sub(smoothstep(0, 0.03, min(su, float(1).sub(su)))));
+  muro = mix(muro, muro.mul(0.82), junta.mul(hist));
+  const imposta = cajaS(fy.sub(0.04), float(0.09)).mul(arriba).mul(float(1).sub(hist));
+  const cornisa = cajaS(y.sub(Lm.y.sub(0.55)), float(0.22));
+  muro = mix(muro, vec3(0.97, 0.94, 0.86), max(imposta, cornisa));
+  const trazoC = max(borde(y.sub(Lm.y.sub(0.55)), float(0.22), 0.05), borde(fy.sub(0.04), float(0.09), 0.04).mul(arriba).mul(float(1).sub(hist)));
 
-  let color = muro.mul(suciedad).mul(churretes);
-  color = mix(color, marco, enMarco);
+  // Iglesias y catedral: ventanales góticos apuntados entre contrafuertes.
+  const gy = y.sub(Lm.x).sub(5.0), wG = float(1.7), hG = float(4.2);
+  const ojival = (dx, dy, w, h) => {
+    const rect = cajaS(dx, w.mul(0.5)).mul(step(0, dy)).mul(step(dy, h));
+    const ay = dy.sub(h);
+    const c1 = step(dx.add(w.mul(0.5)).pow(2).add(ay.pow(2)), w.pow(2));
+    const c2 = step(dx.sub(w.mul(0.5)).pow(2).add(ay.pow(2)), w.pow(2));
+    return max(rect, c1.mul(c2).mul(step(0, ay)));
+  };
+  const cabe = step(Lm.x.add(5.0 + 4.2 + 1.8), Lm.y.sub(1.0)).mul(iglesia).mul(hayV);
+  const enGotica = ojival(xu, gy, wG, hG).mul(cabe);
+  const marcoG = ojival(xu, gy.add(0.25), wG.add(0.5), hG).mul(cabe).sub(enGotica).max(0);
+  const contrafuerte = float(1).sub(cajaS(xu, paso.mul(0.5).sub(0.6))).mul(iglesia).mul(hayV);
+  const vidrieraC = mix(vec3(0.2, 0.25, 0.55), vec3(0.75, 0.3, 0.35), step(0.5, fract(gy.mul(1.3).add(xu.mul(1.7)))));
+  const parteluzG = cajaS(xu, float(0.06)).mul(enGotica);
+
+  let color = muro;
+  color = mix(color, color.mul(0.84), contrafuerte);
+  color = mix(color, vec3(0.97, 0.9, 0.72), marcoG);
+  color = mix(color, vidrieraC, enGotica);
+  color = mix(color, vec3(0.97, 0.9, 0.72), parteluzG);
+  color = mix(color, vec3(0.98, 0.96, 0.9), enMarco);
   color = mix(color, vidrio, enVentana);
   color = mix(color, colPersiana, enPersiana);
+  color = mix(color, vec3(0.97, 0.96, 0.92), cruz.mul(float(1).sub(enPersiana)));
   color = mix(color, colTienda, enTienda);
-  const esVidrio = enVentana.sub(enPersiana).max(0).add(enTienda.mul(float(1).sub(metal))).min(1);
+  color = mix(color, rayas, enToldo);
+  const trazoG = ojival(xu, gy.add(0.32), wG.add(0.66), hG).mul(cabe).sub(ojival(xu, gy.add(0.25), wG.add(0.5), hG).mul(cabe)).max(0);
+  const trazo = max(max(max(trazoV, trazoT), trazoC), trazoG);
+  color = mix(color, vec3(0.05, 0.04, 0.06), trazo);
 
-  const nE = texture(enlucido.normal, uvM), nS = texture(sillar.normal, uvS);
-  const nMuro = mix(nE, nS, hist);
-  const aE = texture(enlucido.arm, uvM), aS = texture(sillar.arm, uvS);
-
-  const matMuro = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  matMuro.colorNode = color;
-  matMuro.normalNode = normalMap(mix(nMuro, vec4(0.5, 0.5, 1, 1), max(esVidrio, enPersiana)));
-  matMuro.roughnessNode = mix(mix(aE.g, aS.g, hist).mul(0.95), float(0.06), esVidrio);
-  matMuro.metalnessNode = float(0);
-  // Oclusión en el fondo del hueco (la ventana está retranqueada respecto al muro).
-  matMuro.aoNode = mix(float(1), float(0.55), enVentana.mul(float(1).sub(cajaS(xu, anchoV.mul(0.5).sub(0.08))))).mul(mix(aE.r, aS.r, hist));
+  const matMuro = toon(color, { side: THREE.DoubleSide });
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -202,23 +235,19 @@ export async function crearEdificios(zona, orto) {
   muros.castShadow = muros.receiveShadow = true;
   muros.name = 'fachadas';
 
-  // ---------- Tejados con la ortofoto real ----------
-  const o = zona.orto;
-  const uvOrto = vec2(positionWorld.x.sub(o.x0).div(o.x1 - o.x0), positionWorld.z.sub(o.z0).div(o.z1 - o.z0));
-  const cO = texture(orto, uvOrto).rgb;
-  const uvT = positionWorld.xz.div(2.2);
-  const detT = texture(teja.color, uvT).rgb.div(vec3(...teja.media));
-  const matTecho = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  // La teja escaneada aporta relieve; el color sale de la foto aérea (ligeramente realzada).
-  matTecho.colorNode = cO.mul(mix(vec3(1), detT.mul(0.5).add(0.5), 0.5)).mul(0.78);
-  matTecho.normalNode = normalMap(texture(teja.normal, uvT), vec2(0.6, 0.6));
-  matTecho.roughnessNode = float(0.85);
-  matTecho.metalnessNode = float(0);
+  // ---------- Tejados de dibujo: teja o azotea según la foto aérea; cúpulas de teja azul vidriada ----------
+  const clase = attribute('clase', 'float');
+  // Hileras de teja dibujadas.
+  const fila = fract(positionWorld.x.add(positionWorld.z).div(0.45));
+  const tejaC = mix(vec3(0.78, 0.36, 0.2), vec3(0.86, 0.44, 0.25), step(0.5, fila));
+  const azotea = vec3(0.86, 0.83, 0.76);
+  const cupulaC = mix(vec3(0.16, 0.42, 0.78), vec3(0.95, 0.78, 0.25), step(0.82, fract(positionWorld.y.div(1.3))));
+  let colT = mix(azotea, tejaC, step(1.5, clase));   // 2 pirámide y 3 tejado de teja; 0 azotea
+  colT = mix(colT, cupulaC, step(0.5, clase).mul(step(clase, 1.5))); // cúpulas
+  const matTecho = toon(colT, { side: THREE.DoubleSide });
   const gt = new THREE.BufferGeometry();
   gt.setAttribute('position', new THREE.Float32BufferAttribute(techos.pos, 3));
-  const uvT2 = new Float32Array(techos.pos.length / 3 * 2);
-  for (let i = 0; i < uvT2.length / 2; i++) { uvT2[i * 2] = techos.pos[i * 3] / 2.2; uvT2[i * 2 + 1] = techos.pos[i * 3 + 2] / 2.2; }
-  gt.setAttribute('uv', new THREE.BufferAttribute(uvT2, 2));
+  gt.setAttribute('clase', new THREE.Float32BufferAttribute(techos.clase, 1));
   gt.setIndex(techos.idx);
   gt.computeVertexNormals();
   const tejados = new THREE.Mesh(gt, matTecho);
@@ -228,7 +257,7 @@ export async function crearEdificios(zona, orto) {
   // ---------- Balcones: losa de piedra y barandilla de forja (instanciados) ----------
   const grupo = new THREE.Group();
   grupo.add(muros, tejados);
-  if (balcones.length) grupo.add(...crearBalcones(balcones, sillar));
+  if (balcones.length) grupo.add(...crearBalcones(balcones));
   console.log(`[Reina] ${dibujar.length} volúmenes, ${idx.length / 6} fachadas, ${balcones.length} balcones`);
 
   // Colisiones: contornos de todos los edificios a pie de calle.
@@ -236,15 +265,29 @@ export async function crearEdificios(zona, orto) {
   return { grupo, obstaculos, dibujar };
 }
 
-function safeColor(c) { try { const k = new THREE.Color(c); return k; } catch { return new THREE.Color('#e3c99a'); } }
 function hash01(n) { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); }
 
-function planoTecho(t, p, y) {
+// Lee la ortofoto en un lienzo para consultar su color en coordenadas del mundo.
+async function muestreadorOrto(o) {
+  const img = new Image(); img.src = 'datos/orto.jpg';
+  await img.decode();
+  const W = 832, H = Math.round(W * img.height / img.width);
+  const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, W, H);
+  const d = cx.getImageData(0, 0, W, H).data;
+  return (x, z) => {
+    const i = Math.min(W - 1, Math.max(0, Math.floor((x - o.x0) / (o.x1 - o.x0) * W)));
+    const j = Math.min(H - 1, Math.max(0, Math.floor((z - o.z0) / (o.z1 - o.z0) * H)));
+    const k = (j * W + i) * 4; return [d[k], d[k + 1], d[k + 2]];
+  };
+}
+
+function planoTecho(t, p, y, clase = 0) {
   const contorno = p.map(([x, z]) => new THREE.Vector2(x, z));
   let tris;
   try { tris = THREE.ShapeUtils.triangulateShape(contorno, []); } catch { return; }
   const b = t.pos.length / 3;
-  for (const [x, z] of p) t.pos.push(x, y, z);
+  for (const [x, z] of p) { t.pos.push(x, y, z); t.clase.push(clase); }
   for (const [i, j, k] of tris) t.idx.push(b + i, b + j, b + k);
 }
 
@@ -253,7 +296,7 @@ function cupula(t, p, y, alto) {
   const anillos = 7, b = t.pos.length / 3, n = p.length;
   for (let k = 0; k <= anillos; k++) {
     const a = (k / anillos) * Math.PI / 2, s = Math.cos(a), h = Math.sin(a) * alto;
-    for (const [x, z] of p) t.pos.push(cx + (x - cx) * s, y + h, cz + (z - cz) * s);
+    for (const [x, z] of p) { t.pos.push(cx + (x - cx) * s, y + h, cz + (z - cz) * s); t.clase.push(1); }
   }
   for (let k = 0; k < anillos; k++) for (let i = 0; i < n; i++) {
     const a0 = b + k * n + i, a1 = b + k * n + (i + 1) % n, b0 = a0 + n, b1 = a1 + n;
@@ -264,13 +307,13 @@ function cupula(t, p, y, alto) {
 function piramide(t, p, y, alto) {
   const [cx, cz] = centro(p);
   const b = t.pos.length / 3, n = p.length;
-  for (const [x, z] of p) t.pos.push(x, y, z);
-  t.pos.push(cx, y + alto, cz);
+  for (const [x, z] of p) { t.pos.push(x, y, z); t.clase.push(2); }
+  t.pos.push(cx, y + alto, cz); t.clase.push(2);
   for (let i = 0; i < n; i++) t.idx.push(b + i, b + (i + 1) % n, b + n);
 }
 
-function crearBalcones(lista, sillar) {
-  const { texture, uv, vec3, float, step, fract, abs, max } = THREE.TSL;
+function crearBalcones(lista) {
+  const { uv, vec3, float, step, fract, abs, max } = THREE.TSL;
   // Losa (1 × 0,12 × 0,55 m, se escala a lo ancho) y barandilla: frente + dos laterales.
   const losa = new THREE.BoxGeometry(1, 0.12, 0.55); losa.translate(0, 0.06, 0.275);
   const frente = new THREE.PlaneGeometry(1, 1); frente.translate(0, 0.62, 0.53);
@@ -278,20 +321,14 @@ function crearBalcones(lista, sillar) {
   const der = izq.clone(); der.translate(1, 0, 0);
   const baranda = mezclarGeometrias([frente, izq, der]);
 
-  const matLosa = new THREE.MeshStandardNodeMaterial();
-  matLosa.colorNode = texture(sillar.color, uv()).rgb.div(vec3(...sillar.media)).mul(vec3(0.55, 0.5, 0.44));
-  matLosa.roughnessNode = float(0.8);
-
-  // Forja: barrotes verticales cada 11 cm, pasamanos y travesaño inferior; el resto se descarta.
-  const matFerro = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
-  const fu = fract(uv().x.mul(9)), fv = uv().y;
-  const barrote = step(abs(fu.sub(0.5)), 0.09);
-  const marcos = max(step(0.93, fv), step(fv, 0.06));
-  const voluta = step(abs(fv.sub(0.18)), 0.02);
-  matFerro.colorNode = vec3(0.035, 0.035, 0.035);
-  matFerro.opacityNode = max(max(barrote, marcos), voluta);
-  matFerro.roughnessNode = float(0.45);
-  matFerro.metalnessNode = float(0.6);
+  const matLosa = toon('#f4efe2');
+  // Forja de dibujo: barrotes negros gruesos, pasamanos y travesaño; el resto se descarta.
+  const matFerro = toon('#1b1b22', { side: THREE.DoubleSide, alphaTest: 0.5 });
+  const fu = fract(uv().x.mul(7)), fv = uv().y;
+  const barrote = step(abs(fu.sub(0.5)), 0.12);
+  const marcos = max(step(0.9, fv), step(fv, 0.08));
+  matFerro.opacityNode = max(barrote, marcos);
+  void vec3; void float;
 
   const mL = new THREE.InstancedMesh(losa, matLosa, lista.length);
   const mF = new THREE.InstancedMesh(baranda, matFerro, lista.length);
