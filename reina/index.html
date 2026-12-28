@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14181c">
+<title>Plaça de la Reina · prototipo realista</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+
+<div id="hud" hidden>
+  <div id="titulo"><b>Plaça de la Reina</b><span>València · prototipo realista</span></div>
+  <div id="lugar"></div>
+  <div id="estado"><span id="motor"></span> · <span id="fps"></span></div>
+  <div id="ayuda">
+    <span class="pc"><kbd>Clic</kbd> mirar · <kbd>W A S D</kbd> andar · <kbd>Mayús</kbd> correr · <kbd>C</kbd> vista de dron</span>
+    <span class="movil">Izquierda: andar · Derecha: mirar</span>
+  </div>
+  <button id="b-dron" aria-label="Cambiar a vista de dron">Dron</button>
+</div>
+
+<div id="carga">
+  <h1>Plaça de la Reina</h1>
+  <p class="sub">Calles, edificios y árboles reales de València</p>
+  <div class="barra"><i id="progreso"></i></div>
+  <p id="cargando">Preparando la plaza</p>
+  <small>Datos: © OpenStreetMap (ODbL) · PNOA © IGN (CC BY 4.0) · Arbolado © Ajuntament de València · Escaneos y cielo: Poly Haven (CC0)</small>
+</div>
+
+<script type="module" src="js/main.js"></script>
+<script type="module">
+  document.getElementById('b-dron').addEventListener('click', e => { e.stopPropagation(); window.REINA?.jugador?.cambiarModo(); });
+</script>
+</body>
+</html>

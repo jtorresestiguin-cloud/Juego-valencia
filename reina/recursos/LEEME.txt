@@ -1,0 +1,4 @@
+Recursos de Poly Haven (https://polyhaven.com), licencia CC0 1.0 (dominio público).
+Texturas: granite_tile, asphalt_02, leafy_grass, white_plaster_rough_01, large_sandstone_blocks_01, clay_roof_tiles_02, island_tree_02 (corteza y hojas).
+Cielo: kloofendal_48d_partly_cloudy_puresky. Modelos: street_lamp_01, painted_wooden_bench, outdoor_table_chair_set_01, metal_trash_can, potted_plant_02, shrub_02.
+Las formas de las hojas y la palmera están dibujadas por código; los modelos se han simplificado para la web.

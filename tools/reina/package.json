@@ -1,0 +1,15 @@
+{
+  "name": "reina-tools",
+  "private": true,
+  "type": "module",
+  "description": "Herramientas para preparar los datos y recursos del prototipo de la Plaça de la Reina",
+  "dependencies": {
+    "@gltf-transform/core": "^4.2.0",
+    "@gltf-transform/extensions": "^4.2.0",
+    "@gltf-transform/functions": "^4.2.0",
+    "esbuild": "^0.24.2",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "^0.34.0",
+    "three": "0.188.0"
+  }
+}
