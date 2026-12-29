@@ -1,82 +1,94 @@
 // Gente de dibujo: paseantes que andan por las calles reales de OSM alrededor del jugador, vendedores
 // detrás de cada puesto del Mercat, clientes en los mostradores y personajes que encargan misiones.
-// Personajes originales y sencillos: cabeza grande, ojos de dibujo, ropa de colores; todo instanciado
-// por piezas (una malla por pieza), con un esqueleto mínimo (cuerpo, brazos y piernas) para andar y saludar.
+// Estética de ilustración de dibujos de la tele: piel amarilla plana, contorno negro grueso (casco invertido
+// por pieza), sombra muy suave y lavanda, ojos grandes que se tocan con pupila de punto y párpado, nariz
+// alargada, hocico, cuello largo, brazos finos y ropa de colores planos. Personajes originales.
+// Todo va instanciado por piezas con un esqueleto mínimo (cuerpo, brazos, piernas) para andar y saludar.
 import * as THREE from '../lib/three.js';
-import { toon, azar, Rejilla, mezclarGeometrias } from './util.js';
+import { azar, Rejilla, mezclarGeometrias } from './util.js';
 
-// Piel de dibujo: amarillo de la tele en casi todos y algunos tonos marrones.
-const PIEL = ['#ffd90f', '#ffd90f', '#ffd90f', '#ffd90f', '#ffd90f', '#ffd90f', '#fcd21c', '#ffdc2e', '#b5764a', '#8a5432', '#d39a62'];
-const PELO = ['#2b1d14', '#4a2f1b', '#7a4a25', '#c9893a', '#e8c46a', '#1c1b22', '#b0442a', '#5b3a29'];
-const CANAS = ['#d8d8d8', '#b9b9b9', '#eeeeee'];
-const CAMISA = ['#e8402f', '#2f86c4', '#3aa36a', '#f2b53a', '#8e44ad', '#e86fa6', '#f6f1e4', '#16a2a2', '#ff8a3d', '#5468d4', '#c0392b', '#7fc6e8'];
-const PANTALON = ['#2d4a7a', '#3b3b46', '#6b4a2f', '#2f6d4a', '#8a8f9a', '#1f2f55', '#c7b28a', '#a83f3f'];
+const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float } = THREE.TSL;
+
+const AMARILLO = '#fed90f';
+const PIEL = [AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, '#a8693f', '#7c4a2c', '#c98d5a'];
+const PELO = ['#3a2a1e', '#4a2f1b', '#5a3d27', '#1c1b22', '#7a4a25', '#c9893a', '#2a3550', '#9a9a9a'];
+const CANAS = ['#c8c8cc', '#a9a9ae', '#e2e2e6'];
+const CAMISA = ['#f7f7f4', '#f7f7f4', '#e8402f', '#3b7fd1', '#4fae5a', '#f2b53a', '#9b59b6', '#f08bb4', '#26b5b0', '#ff8a3d', '#7fc6e8', '#d9cfb8'];
+const PANTALON = ['#4b5d2a', '#4b5d2a', '#2d4a7a', '#3b3b46', '#6b4a2f', '#8a8f9a', '#1f2f55', '#c7b28a'];
 
 const ni = g => g.index ? g.toNonIndexed() : g;
 const une = lista => mezclarGeometrias(lista.map(g => { const h = ni(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal'].includes(k)) h.deleteAttribute(k); return h; }));
-const esf = (r, x, y, z, sx = 1, sy = 1, sz = 1, w = 12, h = 8) => { const g = new THREE.SphereGeometry(r, w, h); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
-const cap = (r, l, x, y, z) => { const g = new THREE.CapsuleGeometry(r, l, 3, 10); g.translate(x, y, z); return g; };
+const esf = (r, x, y, z, sx = 1, sy = 1, sz = 1, w = 18, h = 12) => { const g = new THREE.SphereGeometry(r, w, h); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+const cap = (r, l, x, y, z, seg = 12) => { const g = new THREE.CapsuleGeometry(r, l, 4, seg); g.translate(x, y, z); return g; };
+const tubo = (r0, r1, l, x, y, z, seg = 14) => { const g = new THREE.CylinderGeometry(r0, r1, l, seg); g.translate(x, y, z); return g; };
 
-// Geometría de cada pieza en el espacio de su hueso (las extremidades cuelgan de la articulación).
-// Estilo de dibujo animado de la tele: cabeza alta y grande, ojos enormes y saltones que sobresalen de la
-// cara con la pupila como un punto, hocico marcado alrededor de la boca, nariz alargada, orejas en C y
-// brazos finos. El contorno negro lo pone el post-proceso; los colores son planos (toon de 3 tonos).
-const VIVO = 1.22; // los colores de la gente, algo más saturados y luminosos que el decorado
-const CY = 1.67; // centro de la cabeza
-const RH = 0.135; // radio de la cabeza
+// Medidas (persona de ~1,80 m). Cabeza alta: centro CY, radio RH, estirada en vertical SY.
+const CY = 1.71, RH = 0.125, SY = 1.42;
+const OX = 0.056, OY = CY + 0.045, OZ = 0.098, OR = 0.06; // ojos
+const HOMBRO = [0.215, 1.385], CADERA = [0.095, 0.9];
+
 function geometrias() {
-  const SY = 1.32, SZ = 1.0;
-  const casquete = (abre, inclina, sx = 1.06, sy = SY * 1.02, sz = 1.07, dy = 0.004) => {
-    const g = new THREE.SphereGeometry(RH, 16, 8, 0, Math.PI * 2, 0, Math.PI * abre);
-    g.rotateX(inclina); g.scale(sx, sy, sz); g.translate(0, CY + dy, -0.004); return g;
+  // Casquete de pelo: trozo de esfera alrededor del cráneo entre dos ángulos polares (desde arriba).
+  const pelo = (desde, hasta, inclina = 0, extra = 1.06, frente = 1) => {
+    const g = new THREE.SphereGeometry(RH * extra, 20, 10, 0, Math.PI * 2, Math.PI * desde, Math.PI * (hasta - desde));
+    g.rotateX(inclina); g.scale(1, SY, frente); g.translate(0, CY, -0.006); return g;
   };
-  // Ojos saltones: la esfera blanca asoma por delante de la cara; párpado del color de la piel (algunos).
-  const OX = 0.054, OY = CY + 0.045, OZ = 0.108, OR = 0.056;
-  const parpados = [-1, 1].map(s => { const g = new THREE.SphereGeometry(OR * 1.04, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3); g.rotateX(0.3); g.translate(s * OX, OY, OZ); return g; });
-  const nariz = new THREE.CapsuleGeometry(0.021, 0.07, 3, 8); nariz.rotateX(Math.PI / 2 - 0.25); nariz.translate(0, CY - 0.015, 0.15);
-  const hocico = esf(0.078, 0, CY - 0.088, 0.072, 1.28, 0.78, 1.0, 16, 10);
-  const boca = new THREE.TorusGeometry(0.04, 0.007, 4, 12, Math.PI * 0.85); boca.rotateZ(Math.PI + Math.PI * 0.075); boca.translate(0, CY - 0.088, 0.148);
-  const barba = new THREE.SphereGeometry(RH * 1.03, 16, 8, -0.3, Math.PI + 0.6, Math.PI * 0.55, Math.PI * 0.4); barba.scale(1.05, SY, 1.08); barba.translate(0, CY, 0);
+  const parpados = [-1, 1].map(s => { const g = new THREE.SphereGeometry(OR * 1.06, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.36); g.rotateX(0.32); g.translate(s * OX, OY, OZ); return g; });
+  const nariz = new THREE.CapsuleGeometry(0.024, 0.075, 4, 10); nariz.rotateX(Math.PI / 2 - 0.3); nariz.translate(0, CY - 0.01, 0.145);
+  const hocico = esf(0.085, 0, CY - 0.1, 0.055, 1.22, 0.9, 1.0);
+  const boca = new THREE.TorusGeometry(0.038, 0.006, 4, 14, Math.PI * 0.8); boca.rotateZ(Math.PI * 1.1); boca.translate(0, CY - 0.105, 0.142);
+  const oreja = s => { const t = new THREE.TorusGeometry(0.03, 0.012, 6, 12, Math.PI * 1.5); t.rotateY(s * Math.PI / 2); t.rotateX(Math.PI * 0.25); t.translate(s * (RH + 0.004), CY - 0.02, -0.005); return t; };
+  // Barba: cubre hocico y mandíbula, con bigote encima de la boca y perilla.
+  const barba = [
+    (() => { const g = new THREE.SphereGeometry(0.09, 18, 10, -Math.PI * 0.1, Math.PI * 1.2, Math.PI * 0.6, Math.PI * 0.4); g.scale(1.26, 0.98, 1.05); g.translate(0, CY - 0.1, 0.055); return g; })(),
+    (() => { const g = new THREE.SphereGeometry(RH * 1.02, 18, 10, -0.6, Math.PI + 1.2, Math.PI * 0.6, Math.PI * 0.32); g.scale(1, SY, 1.02); g.translate(0, CY, 0); return g; })(),
+    esf(0.042, 0, CY - 0.075, 0.13, 1.55, 0.42, 0.55),
+    esf(0.03, 0, CY - 0.2, 0.09, 1, 1.4, 0.8),
+  ];
   const gafas = [];
   for (const s of [-1, 1]) {
-    const aro = new THREE.TorusGeometry(OR * 1.05, 0.007, 5, 20); aro.translate(s * OX, OY, OZ + OR * 0.78); gafas.push(aro);
-    const pat = new THREE.BoxGeometry(0.008, 0.008, 0.15); pat.translate(s * (RH + 0.006), OY, 0.04); gafas.push(pat);
+    const aro = new THREE.TorusGeometry(OR * 1.08, 0.006, 5, 24); aro.translate(s * OX * 1.05, OY, OZ + OR * 0.72); gafas.push(aro);
+    const pat = new THREE.BoxGeometry(0.007, 0.007, 0.15); pat.translate(s * (RH + 0.004), OY, 0.04); gafas.push(pat);
   }
-  const puente = new THREE.BoxGeometry(0.03, 0.007, 0.007); puente.translate(0, OY + 0.01, OZ + OR * 0.8); gafas.push(puente);
-  const torso = new THREE.CylinderGeometry(0.19, 0.18, 0.52, 16); torso.scale(1, 1, 0.62); torso.translate(0, 1.17, 0);
-  const hombros = new THREE.CapsuleGeometry(0.07, 0.29, 4, 10); hombros.rotateZ(Math.PI / 2); hombros.scale(1, 1, 0.85); hombros.translate(0, 1.39, 0);
-  const cuelloV = [-1, 1].map(s => { const b = new THREE.BoxGeometry(0.024, 0.13, 0.012); b.rotateZ(s * 0.5); b.translate(s * 0.032, 1.4, 0.123); return b; });
-  const cuelloR = new THREE.TorusGeometry(0.06, 0.012, 4, 14); cuelloR.rotateX(Math.PI / 2); cuelloR.scale(1, 1, 0.8); cuelloR.translate(0, 1.455, 0.0);
-  const puno = new THREE.TorusGeometry(0.064, 0.013, 4, 12); puno.rotateX(Math.PI / 2); puno.translate(0, -0.2, 0);
-  const falda = new THREE.CylinderGeometry(0.19, 0.31, 0.44, 14, 1, true); falda.translate(0, 0.84, 0);
-  const delantal = new THREE.BoxGeometry(0.34, 0.6, 0.02); delantal.translate(0, 1.02, 0.115);
-  const gorra = new THREE.SphereGeometry(RH * 1.08, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.4); gorra.scale(1.04, 1.2, 1.06); gorra.translate(0, CY + 0.045, 0);
-  const visera = new THREE.CylinderGeometry(0.12, 0.12, 0.018, 14, 1, false, -Math.PI / 2, Math.PI); visera.translate(0, CY + 0.11, 0.1);
-  // Pelo de punta (picos) y tupé, para variar siluetas.
+  const puente = new THREE.BoxGeometry(0.028, 0.006, 0.006); puente.translate(0, OY + 0.02, OZ + OR * 0.85); gafas.push(puente);
+
+  // Camiseta ancha y algo acampanada, hombros redondeados, cuello en pico y bajo con ribete.
+  const torso = tubo(0.2, 0.215, 0.52, 0, 1.16, 0, 20); torso.scale(1, 1, 0.6);
+  const hombros = new THREE.CapsuleGeometry(0.085, 0.28, 4, 12); hombros.rotateZ(Math.PI / 2); hombros.scale(1, 1, 0.82); hombros.translate(0, 1.37, 0);
+  const cuelloV = [-1, 1].map(s => { const b = new THREE.BoxGeometry(0.028, 0.13, 0.016); b.rotateZ(-s * 0.42); b.translate(s * 0.03, 1.41, 0.122); return b; });
+  const cuelloR = new THREE.TorusGeometry(0.062, 0.013, 5, 16); cuelloR.rotateX(Math.PI / 2); cuelloR.scale(1, 1, 0.8); cuelloR.translate(0, 1.455, 0);
+  const manga = tubo(0.068, 0.09, 0.24, 0, -0.1, 0);
+  const puno = new THREE.TorusGeometry(0.088, 0.013, 5, 14); puno.rotateX(Math.PI / 2); puno.translate(0, -0.22, 0);
+  const dedos = [];
+  for (let i = 0; i < 3; i++) dedos.push(cap(0.014, 0.045, -0.022 + i * 0.022, -0.735, 0.01, 6));
+  const pulgar = cap(0.014, 0.03, 0, -0.69, 0.035, 6); pulgar.rotateX(0); pulgar.translate(0.0, 0, 0);
+  const falda = tubo(0.2, 0.32, 0.44, 0, 0.84, 0, 16);
+  const delantal = new THREE.BoxGeometry(0.36, 0.62, 0.02); delantal.translate(0, 1.02, 0.13);
+  const gorra = new THREE.SphereGeometry(RH * 1.1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.36); gorra.scale(1, SY * 0.9, 1.04); gorra.translate(0, CY + 0.04, 0);
+  const visera = tubo(0.11, 0.11, 0.016, 0, CY + 0.12, 0.09); visera.scale(1, 1, 0.8);
   const picos = [];
-  for (let i = 0; i < 7; i++) { const c = new THREE.ConeGeometry(0.035, 0.11, 6); const a = -0.9 + i * 0.3; c.rotateX(-0.5); c.rotateZ(-a * 0.8); c.translate(Math.sin(a) * 0.09, CY + RH * SY * 0.88 + Math.cos(a) * 0.02, -0.02 + Math.cos(a) * 0.02); picos.push(c); }
+  for (let i = 0; i < 9; i++) { const c = new THREE.ConeGeometry(0.03, 0.09, 6); const a = -1.2 + i * 0.3; c.rotateZ(-a * 0.7); c.rotateX(-0.3); c.translate(Math.sin(a) * 0.08, CY + RH * SY * 0.93 + Math.cos(a) * 0.01, -0.01); picos.push(c); }
   return {
-    cabeza: une([esf(RH, 0, CY, 0, 1, SY, SZ, 20, 16), hocico, nariz, cap(0.05, 0.08, 0, 1.49, 0),
-      esf(0.032, -RH, CY - 0.01, -0.01, 0.4, 1.05, 0.9), esf(0.032, RH, CY - 0.01, -0.01, 0.4, 1.05, 0.9)]),
-    ojos: une([esf(OR, -OX, OY, OZ, 1, 1.05, 1, 16, 12), esf(OR, OX, OY, OZ, 1, 1.05, 1, 16, 12)]),
-    pupilas: une([esf(0.011, -OX * 0.92, OY - 0.004, OZ + OR * 0.97, 1, 1, 0.5, 8, 6), esf(0.011, OX * 0.92, OY - 0.004, OZ + OR * 0.97, 1, 1, 0.5, 8, 6)]),
+    cabeza: une([esf(RH, 0, CY, 0, 1, SY, 1, 22, 16), hocico, nariz, tubo(0.05, 0.055, 0.2, 0, 1.5, 0, 12), oreja(-1), oreja(1)]),
+    ojos: une([esf(OR, -OX, OY, OZ), esf(OR, OX, OY, OZ)]),
+    pupilas: une([esf(0.012, -OX * 0.9, OY - 0.008, OZ + OR * 0.96, 1, 1, 0.5, 8, 6), esf(0.012, OX * 0.9, OY - 0.008, OZ + OR * 0.96, 1, 1, 0.5, 8, 6)]),
     parpados: une(parpados),
     labios: une([boca]),
     torso: une([torso, hombros]),
     ribete: une([...cuelloV, cuelloR]),
-    cadera: une([esf(0.17, 0, 0.92, 0, 1.06, 0.5, 0.66)]),
-    manga: une([cap(0.064, 0.13, 0, -0.11, 0)]),
+    cadera: une([esf(0.2, 0, 0.92, 0, 1.0, 0.45, 0.62)]),
+    manga: une([manga]),
     puno: une([puno]),
-    antebrazo: une([cap(0.04, 0.42, 0, -0.38, 0)]),
-    mano: une([esf(0.05, 0, -0.66, 0.008, 0.85, 1.35, 0.62), cap(0.016, 0.04, 0.03, -0.6, 0.035)]),
-    pierna: une([cap(0.072, 0.72, 0, -0.44, 0)]),
-    zapato: une([esf(0.072, 0, -0.85, 0.05, 1.05, 0.55, 1.8)]),
-    pelo0: une([casquete(0.42, -0.4)]),                                             // corto
-    pelo1: une([casquete(0.5, -1.05, 1.07, SY * 1.02, 1.07, 0)]),                   // rapado con entradas
-    pelo2: une([casquete(0.46, -0.3), (() => { const b = new THREE.CapsuleGeometry(0.11, 0.2, 4, 10); b.scale(1.3, 1, 0.55); b.translate(0, CY - 0.06, -0.085); return b; })()]), // melena
-    pelo3: une([casquete(0.44, -0.3), esf(0.06, 0, CY + RH * SY + 0.02, -0.07)]),    // moño
-    pelo4: une([casquete(0.4, -0.4), ...picos]),                                    // de punta
-    barba: une([barba]),
+    brazo: une([tubo(0.033, 0.03, 0.5, 0, -0.42, 0, 10)]),
+    mano: une([esf(0.042, 0, -0.68, 0.008, 0.95, 1.15, 0.65), ...dedos, pulgar]),
+    pierna: une([tubo(0.088, 0.083, 0.84, 0, -0.42, 0, 14)]),
+    zapato: une([esf(0.075, 0, -0.85, 0.05, 1.05, 0.55, 1.75)]),
+    pelo0: une([pelo(0, 0.52, -0.35)]),                                         // corto
+    pelo1: une([pelo(0.3, 0.62, -0.75, 1.05)]),                                 // coronilla calva, pelo corto por los lados
+    pelo2: une([pelo(0, 0.5, -0.3), (() => { const g = new THREE.CapsuleGeometry(0.095, 0.18, 4, 12); g.scale(1.3, 1, 0.5); g.translate(0, CY - 0.06, -0.09); return g; })()]), // melena
+    pelo3: une([pelo(0, 0.5, -0.3), esf(0.065, 0, CY + RH * SY + 0.03, -0.06)]),  // moño
+    pelo4: une([pelo(0, 0.45, -0.4), ...picos]),                                // de punta
+    barba: une(barba),
     gafas: une(gafas),
     gorra: une([gorra, visera]),
     falda: une([falda]),
@@ -84,17 +96,19 @@ function geometrias() {
   };
 }
 
+// Piezas: geometría, hueso, de dónde sale el color, quién la lleva y si lleva contorno.
 const PIEZAS = [
-  ['cabeza', 'cuerpo', 'piel'], ['ojos', 'cuerpo', '#ffffff'], ['pupilas', 'cuerpo', '#141218'], ['labios', 'cuerpo', '#5a2a22'],
+  ['cabeza', 'cuerpo', 'piel'], ['ojos', 'cuerpo', '#ffffff'], ['pupilas', 'cuerpo', '#121014', null, false], ['labios', 'cuerpo', '#121014', null, false],
   ['parpados', 'cuerpo', 'piel', a => a.parpado],
   ['torso', 'cuerpo', 'camisa'], ['cadera', 'cuerpo', 'pantalon'], ['ribete', 'cuerpo', 'ribete', a => a.ribete],
-  ['manga', 'brazoI', 'camisa'], ['manga', 'brazoD', 'camisa'],
+  ['manga', 'brazoI', 'manga'], ['manga', 'brazoD', 'manga'],
   ['puno', 'brazoI', 'ribete', a => a.ribete], ['puno', 'brazoD', 'ribete', a => a.ribete],
-  ['antebrazo', 'brazoI', 'antebrazo'], ['antebrazo', 'brazoD', 'antebrazo'], ['mano', 'brazoI', 'piel'], ['mano', 'brazoD', 'piel'],
+  ['brazo', 'brazoI', 'antebrazo'], ['brazo', 'brazoD', 'antebrazo'], ['mano', 'brazoI', 'piel'], ['mano', 'brazoD', 'piel'],
   ['pierna', 'piernaI', 'pantalon'], ['pierna', 'piernaD', 'pantalon'], ['zapato', 'piernaI', 'zapato'], ['zapato', 'piernaD', 'zapato'],
   ['pelo0', 'cuerpo', 'pelo', a => a.estilo === 0 && !a.gorra], ['pelo1', 'cuerpo', 'pelo', a => a.estilo === 1 && !a.gorra],
-  ['pelo2', 'cuerpo', 'pelo', a => a.estilo === 2 && !a.gorra], ['pelo3', 'cuerpo', 'pelo', a => a.estilo === 3 && !a.gorra], ['pelo4', 'cuerpo', 'pelo', a => a.estilo === 4 && !a.gorra],
-  ['gorra', 'cuerpo', 'gorraC', a => a.gorra], ['barba', 'cuerpo', 'barbaC', a => a.barba], ['gafas', 'cuerpo', 'montura', a => a.gafas],
+  ['pelo2', 'cuerpo', 'pelo', a => a.estilo === 2 && !a.gorra], ['pelo3', 'cuerpo', 'pelo', a => a.estilo === 3 && !a.gorra],
+  ['pelo4', 'cuerpo', 'pelo', a => a.estilo === 4 && !a.gorra],
+  ['gorra', 'cuerpo', 'gorraC', a => a.gorra], ['barba', 'cuerpo', 'barbaC', a => a.barba], ['gafas', 'cuerpo', 'montura', a => a.gafas, false],
   ['falda', 'cuerpo', 'pantalon', a => a.falda], ['delantal', 'cuerpo', '#fbfaf4', a => a.delantal],
 ];
 
@@ -102,26 +116,41 @@ export function aspectoAzar(r, extra = {}) {
   const p = a => a[Math.floor(r() * a.length)];
   const mayor = r() < 0.16, nino = !mayor && r() < 0.1;
   const mujer = r() < 0.5;
-  const piel = p(PIEL);
   const a = {
-    piel, pelo: mayor ? p(CANAS) : p(PELO), camisa: p(CAMISA), pantalon: p(PANTALON), zapato: r() < 0.5 ? '#2b2b33' : '#f2f2f2',
-    estilo: mujer ? (r() < 0.55 ? 2 : r() < 0.5 ? 3 : 0) : (r() < 0.45 ? 0 : r() < 0.55 ? 1 : 4),
-    falda: mujer && r() < 0.4, gorra: r() < 0.1, gorraC: p(CAMISA), delantal: false,
-    barba: !mujer && !nino && r() < 0.4, parpado: mayor || r() < 0.25, gafas: r() < (mayor ? 0.6 : 0.25), montura: r() < 0.7 ? '#24222a' : '#b08d57',
-    ribete: r() < 0.25 ? p(['#1c1b22', '#f6f1e4', '#e8402f', '#f2b53a']) : null,
-    labios: mujer && r() < 0.5 ? '#c4566a' : '#c98a7a',
+    piel: p(PIEL), pelo: mayor ? p(CANAS) : p(PELO), camisa: p(CAMISA), pantalon: p(PANTALON), zapato: r() < 0.6 ? '#2b2b33' : '#f2f2f2',
+    estilo: mujer ? (r() < 0.55 ? 2 : r() < 0.5 ? 3 : 0) : (r() < 0.45 ? 0 : r() < 0.6 ? 1 : 4),
+    falda: mujer && r() < 0.4, gorra: r() < 0.08, gorraC: p(CAMISA), delantal: false,
+    barba: !mujer && !nino && r() < 0.45, gafas: r() < (mayor ? 0.65 : 0.3), montura: '#121014',
+    parpado: r() < 0.6, ribete: r() < 0.35 ? p(['#1c1b22', '#1c1b22', '#f6f1e4', '#e8402f']) : null,
+    mangaLarga: r() < 0.2,
     escala: nino ? 0.62 + r() * 0.08 : (mujer ? 0.93 : 0.98) + r() * 0.08, mayor,
   };
-  // De vez en cuando, aficionados con camiseta blanca ribeteada de negro (sin escudos ni marcas).
-  if (!mujer && !nino && r() < 0.1) Object.assign(a, { camisa: '#f7f7f2', ribete: '#1c1b22', pantalon: '#5a6b2f', estilo: 1, barba: true });
-  a.barbaC = r() < 0.5 ? a.pelo : (a.piel === '#ffd90f' || a.piel.startsWith('#f') ? '#c9a35a' : '#5e3b24'); // barba o sombra de afeitar
-  a.mangaLarga = r() < 0.25;
-  a.antebrazo = a.mangaLarga ? a.camisa : a.piel;
+  a.barbaC = a.pelo;
+  // Como la ilustración de referencia: camiseta blanca con ribete negro, pantalón verde oliva, gafas
+  // redondas, barba castaña y coronilla despejada (sin escudos ni marcas).
+  if (!mujer && !nino && r() < 0.18) Object.assign(a, { camisa: '#f7f7f4', ribete: '#1c1b22', pantalon: '#4b5d2a', estilo: 1, pelo: '#8f8a86', barba: true, barbaC: '#3a2a1e', gafas: true, parpado: true, mangaLarga: false, zapato: '#2b2b33' });
   Object.assign(a, extra);
   if (extra.pelo && !extra.barbaC) a.barbaC = a.pelo;
-  if (extra.camisa && !('antebrazo' in extra)) a.antebrazo = a.mangaLarga ? a.camisa : a.piel;
+  if (!('antebrazo' in extra)) a.antebrazo = a.mangaLarga ? a.camisa : a.piel;
+  a.manga = a.camisa;
   return a;
 }
+
+// Material de ilustración: color plano con una sombra suave lavanda (sin degradados ni brillos).
+const DIR_SOL = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
+function plano(color) {
+  const m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(color) });
+  const luz = smoothstep(-0.12, 0.05, dot(normalWorld, vec3(DIR_SOL.x, DIR_SOL.y, DIR_SOL.z)));
+  m.colorNode = vec3(...new THREE.Color(color).toArray()).mul(mix(vec3(0.8, 0.78, 0.9), vec3(1, 1, 1), luz));
+  return m;
+}
+// Contorno: copia de la pieza un poco inflada, negra y vista por dentro.
+const GROSOR = 0.011;
+const matContorno = (() => {
+  const m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#121014'), side: THREE.BackSide });
+  m.positionNode = positionLocal.add(normalLocal.mul(float(GROSOR)));
+  return m;
+})();
 
 export class Gente {
   constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [] } = {}) {
@@ -160,15 +189,21 @@ export class Gente {
     this.mallas = [];
     const grupo = new THREE.Group(); grupo.name = 'gente';
     const color = new THREE.Color();
-    for (const [geo, hueso, fuente, filtro] of PIEZAS) {
+    for (const [geo, hueso, fuente, filtro, contorno] of PIEZAS) {
       const quien = this.personas.map((p, i) => (!filtro || filtro(p.a)) ? i : -1).filter(i => i >= 0);
       if (!quien.length) continue;
       const fijo = fuente.startsWith('#');
-      const m = new THREE.InstancedMesh(G[geo], toon(fijo ? fuente : '#ffffff', { emissive: new THREE.Color(fijo ? fuente : '#000000').multiplyScalar(0.15) }), quien.length);
+      const m = new THREE.InstancedMesh(G[geo], plano(fijo ? fuente : '#ffffff'), quien.length);
       m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
-      if (!fijo) quien.forEach((pi, k) => m.setColorAt(k, color.set(this.personas[pi].a[fuente]).multiplyScalar(VIVO)));
+      if (!fijo) quien.forEach((pi, k) => m.setColorAt(k, color.set(this.personas[pi].a[fuente])));
       grupo.add(m);
       this.mallas.push({ m, hueso, quien });
+      if (contorno !== false) {
+        const c = new THREE.InstancedMesh(G[geo], matContorno, quien.length);
+        c.frustumCulled = false; c.castShadow = false;
+        grupo.add(c);
+        this.mallas.push({ m: c, hueso, quien });
+      }
     }
     this.grupo = grupo;
     escena.add(grupo);
@@ -250,9 +285,9 @@ export class Gente {
       bI = -0.35 + Math.sin(f * 1.3) * 0.12; bD = -0.35 + Math.cos(f * 1.1) * 0.12;
       if (p.saluda) { bD = -2.7; zD = 0.25 + Math.sin(this.t * 9 + i) * 0.35; }
     } else if (p.tipo === 'cliente') { bI = -0.25; bD = -0.6 + Math.sin(f) * 0.1; }
-    articula(h.brazoI, -0.235, 1.41, bI, zI);
-    articula(h.brazoD, 0.235, 1.41, bD, zD);
-    articula(h.piernaI, -0.09, 0.9, paso * 0.55, 0);
-    articula(h.piernaD, 0.09, 0.9, -paso * 0.55, 0);
+    articula(h.brazoI, -HOMBRO[0], HOMBRO[1], bI, zI);
+    articula(h.brazoD, HOMBRO[0], HOMBRO[1], bD, zD);
+    articula(h.piernaI, -CADERA[0], CADERA[1], paso * 0.55, 0);
+    articula(h.piernaD, CADERA[0], CADERA[1], -paso * 0.55, 0);
   }
 }
