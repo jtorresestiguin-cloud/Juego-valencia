@@ -7,7 +7,9 @@
 import * as THREE from '../lib/three.js';
 import { azar, Rejilla, mezclarGeometrias } from './util.js';
 
-const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float, distance, clamp, cameraPosition } = THREE.TSL;
+const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float, distance, clamp, cameraPosition, mrt } = THREE.TSL;
+// Los personajes van «en celuloide»: se marcan para que el filtro de gouache del fondo no los pinte.
+const CEL = () => mrt({ pintable: float(0) });
 
 const AMARILLO = '#fed90f';
 const PIEL = [AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, '#a8693f', '#7c4a2c', '#c98d5a'];
@@ -142,6 +144,7 @@ function plano(color) {
   const m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(color) });
   const luz = smoothstep(-0.12, 0.05, dot(normalWorld, vec3(DIR_SOL.x, DIR_SOL.y, DIR_SOL.z)));
   m.colorNode = vec3(...new THREE.Color(color).toArray()).mul(mix(vec3(0.8, 0.78, 0.9), vec3(1, 1, 1), luz));
+  m.mrtNode = CEL();
   return m;
 }
 // Contorno: copia de la pieza un poco inflada, negra y vista por dentro.
@@ -149,6 +152,7 @@ const GROSOR = 0.011;
 const matContorno = (() => {
   const m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#121014'), side: THREE.BackSide });
   // Grosor proporcional a la distancia: el trazo mide casi lo mismo en pantalla de cerca y de lejos.
+  m.mrtNode = CEL();
   m.positionNode = positionLocal.add(normalLocal.mul(clamp(distance(positionLocal, cameraPosition).mul(0.0019), GROSOR * 0.7, 0.05)));
   return m;
 })();

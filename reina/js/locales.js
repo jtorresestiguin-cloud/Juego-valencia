@@ -96,7 +96,9 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshBasicNodeMaterial({ map: tex, side: THREE.FrontSide }));
+    const mat = new THREE.MeshBasicNodeMaterial({ map: tex, side: THREE.FrontSide });
+    mat.mrtNode = THREE.TSL.mrt({ pintable: THREE.TSL.float(0) }); // rótulos y escaparates legibles: sin gouache
+    const m = new THREE.Mesh(g, mat);
     m.receiveShadow = false; m.castShadow = false;
     return m;
   };
