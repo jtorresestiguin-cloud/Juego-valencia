@@ -152,10 +152,10 @@ async function arrancar() {
     try {
       const { pass, mrt, normalView, output, uv, vec2, vec3, vec4, float, abs, max, min, dot, smoothstep, mix, clamp, screenSize, Fn, perspectiveDepthToViewZ, cameraNear, cameraFar, luminance, length, cos, sin, sqrt, pow, mx_noise_float, uniform } = THREE.TSL;
       const uPintura = uniform(1);
-      // Tecla G: activar o quitar el fondo de gouache para comparar.
+      // Tecla G: activar o quitar el filtro de colores planos para comparar.
       addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat) uPintura.value = 1 - uPintura.value; });
       const escenaPase = pass(escena, camara);
-      const pintar = !params.has('sinpintura') && (calidad === 'alta' || params.has('pintura'));
+      const pintar = !params.has('sinpintura') && (calidad !== 'baja' || params.has('pintura'));
       escenaPase.setMRT(mrt(pintar ? { output, normal: normalView, pintable: float(1) } : { output, normal: normalView }));
       const colT = escenaPase.getTextureNode('output');
       const masc = pintar ? escenaPase.getTextureNode('pintable') : null;
@@ -163,50 +163,38 @@ async function arrancar() {
       const profT = escenaPase.getTextureNode('depth');
       const prof = { sample: q => perspectiveDepthToViewZ(profT.sample(q).r, cameraNear, cameraFar).negate() };
       const grosor = float(Math.max(1, Math.round(renderer.getPixelRatio() * 0.9)));
-      // Fondo de gouache (como los decorados pintados del anime): filtro Kuwahara orientado en 8 sectores
-      // de un pincel elíptico que gira despacio según un campo de trazos. Cada sector se pondera por lo plano
-      // que es, así que los bordes y detalles sobreviven y las zonas lisas se convierten en pinceladas.
-      // El pincel encoge con la distancia para que ventanas y rótulos se sigan leyendo. Los personajes no se
-      // pintan ni entran en la mezcla (van «en celuloide», limpios y con su contorno).
-      const radioPincel = float(4.6 * renderer.getPixelRatio());
+      // Fondo «de colores planos» muy sutil: un Kuwahara pequeño (8 sectores, pincel redondo de ~2 px) que
+      // solo aplana el ruido de las texturas en manchas de color limpias, como un fondo de dibujos animados.
+      // Los bordes, ventanas y rótulos se conservan; los personajes no entran en el filtro.
+      const radioPincel = float(2.0 * renderer.getPixelRatio());
+      const fuerza = 0.6;
       const pintura = Fn(([p, z0]) => {
         const c0 = colT.sample(p).rgb;
-        const fc = p.mul(screenSize).div(renderer.getPixelRatio());
-        const ang = mx_noise_float(vec3(fc.div(150), 0.5)).mul(1.6).add(0.4);
-        const dA = vec2(cos(ang), sin(ang)), dB = vec2(dA.y.negate(), dA.x);
-        const rad = radioPincel.mul(mix(1.0, 0.45, smoothstep(12, 140, z0)));
+        const rad = radioPincel.mul(mix(1.0, 0.6, smoothstep(15, 120, z0)));
         const px = vec2(1, 1).div(screenSize);
         const m = [], q = [], n = [];
         for (let k = 0; k < 8; k++) { m.push(c0); q.push(c0.mul(c0)); n.push(float(1)); }
-        for (let r = 1; r <= 2; r++) {
-          for (let k = 0; k < 16; k++) {
-            const a = k * Math.PI / 8 + (r === 2 ? Math.PI / 16 : 0);
-            const off = dA.mul(Math.cos(a) * 1.45).add(dB.mul(Math.sin(a) * 0.8)).mul(rad.mul(r / 2));
-            const pq = p.add(off.mul(px));
-            const w = masc.sample(pq).r;
-            const t = colT.sample(pq).rgb;
-            const tc = t.mul(w), tq = t.mul(t).mul(w);
-            if (k % 2 === 0) { const i = k / 2; m[i] = m[i].add(tc); q[i] = q[i].add(tq); n[i] = n[i].add(w); }
-            else { const i0 = (k - 1) / 2, i1 = ((k + 1) / 2) % 8;
-              m[i0] = m[i0].add(tc.mul(0.5)); q[i0] = q[i0].add(tq.mul(0.5)); n[i0] = n[i0].add(w.mul(0.5));
-              m[i1] = m[i1].add(tc.mul(0.5)); q[i1] = q[i1].add(tq.mul(0.5)); n[i1] = n[i1].add(w.mul(0.5)); }
-          }
+        for (let k = 0; k < 16; k++) {
+          const a = k * Math.PI / 8;
+          const pq = p.add(vec2(Math.cos(a), Math.sin(a)).mul(rad).mul(px));
+          const w = masc.sample(pq).r;
+          const t = colT.sample(pq).rgb;
+          const tc = t.mul(w), tq = t.mul(t).mul(w);
+          if (k % 2 === 0) { const i = k / 2; m[i] = m[i].add(tc); q[i] = q[i].add(tq); n[i] = n[i].add(w); }
+          else { const i0 = (k - 1) / 2, i1 = ((k + 1) / 2) % 8;
+            m[i0] = m[i0].add(tc.mul(0.5)); q[i0] = q[i0].add(tq.mul(0.5)); n[i0] = n[i0].add(w.mul(0.5));
+            m[i1] = m[i1].add(tc.mul(0.5)); q[i1] = q[i1].add(tq.mul(0.5)); n[i1] = n[i1].add(w.mul(0.5)); }
         }
         let acc = vec3(0, 0, 0), ws = float(0);
         for (let k = 0; k < 8; k++) {
           const mu = m[k].div(n[k]);
           const v = abs(q[k].div(n[k]).sub(mu.mul(mu)));
           const sd = sqrt(v.x.add(v.y).add(v.z));
-          const w = float(1).div(float(1).add(pow(sd.mul(20), 8)));
+          const w = float(1).div(float(1).add(pow(sd.mul(25), 8)));
           acc = acc.add(mu.mul(w)); ws = ws.add(w);
         }
-        let c = acc.div(max(ws, 1e-5));
-        // Cerdas del pincel en la dirección del trazo y grano del papel.
-        const sp = vec2(dot(fc, dA), dot(fc, dB));
-        const cerda = mx_noise_float(vec3(sp.x.div(24), sp.y.div(2.2), 1.7)).mul(0.5).add(0.5);
-        const papel = mx_noise_float(vec3(fc.div(2.6), 3.1)).mul(0.25).add(mx_noise_float(vec3(fc.div(9), 7.3)).mul(0.25)).add(0.5);
-        c = c.mul(cerda.mul(0.08).add(0.96)).mul(papel.mul(0.05).add(0.975));
-        return mix(c0, c, masc.sample(p).r.mul(uPintura));
+        const c = acc.div(max(ws, 1e-5));
+        return mix(c0, c, masc.sample(p).r.mul(uPintura).mul(fuerza));
       });
       const trazo = Fn(() => {
         const p = uv(), d = vec2(grosor, grosor).div(screenSize);
@@ -232,11 +220,11 @@ async function arrancar() {
         let c = col;
         const l = luminance(c);
         c = mix(vec3(l, l, l), c, 1.2);
-        c = c.add(vec3(0.012, 0.0, 0.03).mul(float(1).sub(smoothstep(0.05, 0.4, l))));
+        c = c.add(vec3(0.006, 0.0, 0.015).mul(float(1).sub(smoothstep(0.05, 0.4, l))));
         c = c.mul(mix(vec3(1, 1, 1), vec3(1.03, 1.01, 0.97), smoothstep(0.55, 1.0, l)));
         c = c.mul(0.985).add(0.008);
         const v = length(p.sub(0.5).mul(vec2(1.0, 0.8)));
-        c = c.mul(float(1).sub(smoothstep(0.45, 0.85, v).mul(0.16)));
+        c = c.mul(float(1).sub(smoothstep(0.5, 0.9, v).mul(0.08)));
         return vec4(mix(clamp(c, 0, 1), vec3(0.07, 0.05, 0.1), e), 1);
       });
       tuberia = new THREE.RenderPipeline(renderer);
