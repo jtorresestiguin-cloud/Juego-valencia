@@ -10,13 +10,15 @@
 export const W = 128, H = 256, SUELO = 249, CABEZA_H = 112;
 export const VISTAS = 5, POSES = 7;
 export const REGIONES = ['vacio', 'piel', 'camisa', 'ribete', 'pantalon', 'zapato', 'pelo', 'barba', 'gorra', 'antebrazo',
-  'blanco', 'boca', 'lengua', 'delantal', 'bolso', 'sombra', 'piernas', 'falda', 'montura', 'metal'];
+  'blanco', 'boca', 'lengua', 'delantal', 'bolso', 'sombra', 'piernas', 'falda', 'montura', 'metal', 'calcetin', 'oro', 'mejillas', 'tarjeta', 'sombrero'];
 const R = Object.fromEntries(REGIONES.map((n, i) => [n, i]));
 export const CUERPOS = ['normal', 'gordo', 'mujer'];
-export const CAPAS_CUERPO = ['delantal', 'bolso', 'camara', 'falda'];   // capas de tamaño completo
-export const CAPAS_CABEZA = ['pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'barba', 'gafas', 'gorra', 'ojos_cerrados', 'hablar', 'parpado'];
+export const CAPAS_CUERPO = ['falda', 'bermudas', 'delantal', 'bolso', 'camara', 'acreditacion'];   // en orden de composición
+// Capas que tienen además una versión para el cuerpo grueso (van al final del atlas A).
+export const CAPAS_GORDO = ['delantal', 'falda', 'bermudas'];   // capas de tamaño completo
+export const CAPAS_CABEZA = ['pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'barba', 'gafas', 'gorra', 'ojos_cerrados', 'hablar', 'parpado', 'pelo6', 'sombrero', 'pendientes', 'mofletes'];
 // Orden de composición de las capas de cabeza (de abajo arriba).
-export const ORDEN_CABEZA = ['barba', 'hablar', 'parpado', 'ojos_cerrados', 'gafas', 'pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'gorra'];
+export const ORDEN_CABEZA = ['mofletes', 'barba', 'hablar', 'parpado', 'ojos_cerrados', 'gafas', 'pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'pelo6', 'pendientes', 'gorra', 'sombrero'];
 
 let LW = 1.9;  // grosor de la tinta (px)
 // Estilo de dibujo: 'familia' (piel natural, ojos ovalados, nariz pequeña, barbilla marcada) o 'amarillo'
@@ -33,7 +35,7 @@ class Pintor {
     for (const c of [this.f, this.l]) { c.lineCap = 'round'; c.lineJoin = 'round'; }
   }
   limpiar() { this.f.clearRect(0, 0, this.w, this.h); this.l.clearRect(0, 0, this.w, this.h); }
-  reg(n) { return `rgb(${R[n] * 12},0,0)`; }
+  reg(n) { return `rgb(${R[n] * 10},0,0)`; }
   // Forma cerrada con relleno de una región y contorno; tapa la tinta de lo que haya detrás.
   forma(p, reg, linea = true, grosor = LW) {
     const { f, l } = this;
@@ -66,7 +68,7 @@ class Pintor {
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
       const i = (y * this.w + x) * 4, j = ((oy + y) * ancho + ox + x) * 4;
       const fa = a[i + 3], la = b[i + 3];
-      dst[j] = fa > 0 ? Math.round(a[i] / 12) : 0;
+      dst[j] = fa > 0 ? Math.round(a[i] / 10) : 0;
       dst[j + 1] = la; dst[j + 2] = 0; dst[j + 3] = Math.max(fa, la);
     }
   }
@@ -169,15 +171,28 @@ function brazo(pn, hx, hy, ang, codo, frente, lado, larga) {
 }
 
 // Pierna (pernera) con rodilla y zapato.
-function pierna(pn, hx, hy, ang, rod, vista, lado, reg = 'pantalon') {
-  const L1 = 38, L2 = 36;
-  const k = sum([hx, hy], dirA(ang, L1));
-  const tob = sum(k, dirA(ang - rod, L2));
-  pn.tubo(curva([[hx, hy - 6], k, tob]), 17, reg);
-  // zapato: óvalo; en perfil apunta hacia delante
-  const fr = vista === 0 || vista === 4;
-  const zx = tob[0] + (fr ? lado * 1 : 6), zy = Math.min(SUELO - 5, tob[1] + 4);
-  pn.forma(elipse(zx, zy, fr ? 10 : 13, 6.2, 0), 'zapato');
+// Geometría de las piernas (cadera, rodilla, tobillo, zapato) en el orden de dibujo; la usan el cuerpo
+// y las capas que visten las piernas (bermudas y calcetines).
+function geoPiernas(tipo, v, n) {
+  const t = TIPO[tipo], q = pose(n), b = q.bote, l = [];
+  if (v === 0 || v === 4) {
+    const lift = q.anda ? [Math.max(0, Math.sin(q.fase)) * 6, Math.max(0, -Math.sin(q.fase)) * 6] : [0, 0];
+    for (const [s, li] of [[-1, 0], [1, 1]]) {
+      const hx = CX + s * 11 * (t.cad / 23), hy = Y.cadera + b;
+      l.push({ ancho: 18, pts: [[hx, hy - 6], [hx + s * 1, hy + 36], [hx + s * 1.5, Y.tobillo - lift[li]]], zap: [hx + s * 2, SUELO - 5 - lift[li], 11, 6.2] });
+    }
+  } else {
+    const giro = v === 1 || v === 3 ? 1 : 0, hy = Y.cadera + b;
+    for (const [hx, ang, rod, lado] of [[CX - 3 + giro * 6 * (v === 1 ? 1 : -1), q.piernaL, q.rodL, 1], [CX + 3 - giro * 6 * (v === 1 ? 1 : -1), q.piernaC, q.rodC, -1]]) {
+      const k = sum([hx, hy], dirA(ang, 38)), tob = sum(k, dirA(ang - rod, 36));
+      l.push({ ancho: 17, pts: [[hx, hy - 6], k, tob], zap: [tob[0] + 6, Math.min(SUELO - 5, tob[1] + 4), 13, 6.2] });
+    }
+  }
+  return l;
+}
+function pierna(pn, g, reg = 'piernas') {
+  pn.tubo(curva(g.pts), g.ancho, reg);
+  pn.forma(elipse(...g.zap, 0), 'zapato');
 }
 
 // ------------------------------------------------------------------ cabeza
@@ -473,6 +488,53 @@ function gafas(pn, v, b) {
   else if (v === 3) pn.linea(linea2([[cx + 26, y - 1], [cx + 14, y + 6]]), 2.2);
 }
 
+// Coleta alta: pelo recogido pegado a la cabeza y la cola que cae por detrás.
+function coleta(pn, v, b) {
+  const cx = CX + [0, 2, 1, -1, 0][v], t = Y.cabT + b;
+  const tail = [
+    [[cx + 2, t - 2], [cx + 10, t - 12], [cx + 6, t - 18], [cx - 2, t - 14]],
+    [[cx - 14, t + 2], [cx - 26, t + 2], [cx - 36, t + 18], [cx - 38, t + 46], [cx - 30, t + 40], [cx - 26, t + 20]],
+    [[cx - 18, t + 4], [cx - 30, t + 4], [cx - 40, t + 22], [cx - 42, t + 50], [cx - 32, t + 44], [cx - 28, t + 22]],
+    [[cx - 6, t + 2], [cx - 16, t + 8], [cx - 20, t + 36], [cx - 8, t + 60], [cx - 4, t + 30]],
+    [[cx - 8, t + 4], [cx + 8, t + 4], [cx + 9, t + 30], [cx, t + 66], [cx - 9, t + 30]],
+  ][v];
+  if (v === 1 || v === 2) pn.forma(curva(tail, true), 'pelo');
+  let pts;
+  if (v === 0) pts = [[cx - 27, t + 30], [cx - 27, t + 10], [cx - 14, t - 1], [cx, t - 3], [cx + 14, t - 1], [cx + 27, t + 10], [cx + 27, t + 30], [cx + 22, t + 20], [cx + 6, t + 12], [cx - 6, t + 12], [cx - 22, t + 20]];
+  else if (v === 1 || v === 2) pts = [[cx - 26, t + 40], [cx - 27, t + 12], [cx - 14, t - 1], [cx + 4, t - 3], [cx + 18, t + 2], [cx + 24, t + 12], [cx + 14, t + 12], [cx - 2, t + 18], [cx - 10, t + 34]];
+  else pts = [[cx - 27, t + 46], [cx - 27, t + 12], [cx - 14, t - 1], [cx, t - 3], [cx + 14, t - 1], [cx + 27, t + 12], [cx + 27, t + 46], [cx, t + 50]];
+  pn.forma(curva(pts, true), 'pelo');
+  if (v === 0 || v >= 3) pn.forma(curva(tail, true), 'pelo');
+  // goma del pelo
+  const g = [[cx + 3, t - 6], [cx - 25, t + 5], [cx - 28, t + 7], [cx - 12, t + 6], [cx, t + 6]][v];
+  pn.forma(elipse(g[0], g[1], 4, 3), 'bolso', true, 1.3);
+}
+
+// Sombrero de pescador (de turista): copa baja y ala que da toda la vuelta.
+function sombrero(pn, v, b) {
+  const cx = CX + [0, 2, 1, -1, 0][v], t = Y.cabT + b;
+  const fr = v === 0 || v === 4;
+  pn.forma(elipse(cx + (fr ? 0 : v === 1 ? 5 : v === 2 ? 4 : -4), t + 17, fr ? 38 : 40, fr ? 8 : 6), 'sombrero');
+  pn.forma(curva([[cx - 25, t + 18], [cx - 24, t + 2], [cx - 12, t - 8], [cx, t - 9], [cx + 12, t - 8], [cx + 24, t + 2], [cx + 25, t + 18], [cx, t + 21]], true), 'sombrero');
+  pn.forma(curva([[cx - 25, t + 10], [cx + 25, t + 10], [cx + 25, t + 16], [cx - 25, t + 16]], true), 'bolso', true, 1.4);
+}
+
+// Pendientes de aro bajo las orejas.
+function pendientes(pn, v, b) {
+  const cx = CX + [0, 2, 1, -1, 0][v], y = TF + b + 49;
+  const xs = v === 0 || v === 4 ? [cx - 25, cx + 25] : v === 1 ? [cx - 16] : v === 2 ? [cx - 4] : [cx + 21];
+  for (const x of xs) pn.tubo(elipse(x, y, 3.6, 4.6), 2, 'oro', 1.2);
+}
+
+// Mofletes sonrosados (o quemados por el sol).
+function mofletes(pn, v, b) {
+  if (v > 2) return;
+  const cx = CX + [0, 2, 1][v], y = TF + b + 49;
+  const xs = v === 0 ? [[cx - 15, 5.5], [cx + 15, 5.5]] : v === 1 ? [[cx + 1, 4.5], [cx + 22, 3.5]] : [[cx + 12, 5]];
+  for (const [x, r] of xs) pn.forma(elipse(x, y, r, r * 0.7), 'mejillas', false);
+  if (v === 0) pn.forma(elipse(cx, TF + b + 45, 3.2, 2.4), 'mejillas', false);   // punta de la nariz
+}
+
 function gorra(pn, v, b) {
   const cx = CX + [0, 3, 2, -2, 0][v], t = Y.cabT + b;
   pn.forma(curva([[cx - 29, t + 20], [cx - 27, t + 4], [cx - 12, t - 7], [cx, t - 9], [cx + 12, t - 7], [cx + 27, t + 4], [cx + 29, t + 20], [cx, t + 16]], true), 'gorra');
@@ -499,13 +561,7 @@ function cuerpo(pn, tipo, v, n, opc = {}) {
   const regPierna = 'piernas';
   if (v === 0 || v === 4) {
     // De frente / de espaldas: piernas separadas, brazos a los lados.
-    const lift = q.anda ? [Math.max(0, Math.sin(q.fase)) * 6, Math.max(0, -Math.sin(q.fase)) * 6] : [0, 0];
-    for (const [s, li] of [[-1, 0], [1, 1]]) {
-      const hx = CX + s * 11 * (t.cad / 23), hy = Y.cadera + b;
-      const p = curva([[hx, hy - 6], [hx + s * 1, hy + 36], [hx + s * 1.5, Y.tobillo - lift[li]]]);
-      pn.tubo(p, 18, regPierna);
-      pn.forma(elipse(hx + s * 2, SUELO - 5 - lift[li], 11, 6.2), 'zapato');
-    }
+    for (const g of geoPiernas(tipo, v, n)) pierna(pn, g, regPierna);
     const brazos = () => {
       for (const s of [-1, 1]) {
         const ang = s === 1 && q.saluda ? 0 : 0.16 + (q.anda ? (s * Math.sin(q.fase)) * 0.06 : 0);
@@ -536,8 +592,9 @@ function cuerpo(pn, tipo, v, n, opc = {}) {
     const hy = Y.cadera + b;
     // brazo lejano detrás
     brazo(pn, CX - 4 + giro * 8 * (v === 1 ? 1 : -1), Y.hombro + 3 + b, q.brazoL, q.codoL, false, 1, larga);
-    pierna(pn, CX - 3 + giro * 6 * (v === 1 ? 1 : -1), hy, q.piernaL, q.rodL, v, 1, regPierna);
-    pierna(pn, CX + 3 - giro * 6 * (v === 1 ? 1 : -1), hy, q.piernaC, q.rodC, v, -1, regPierna);
+    const gp = geoPiernas(tipo, v, n);
+    pierna(pn, gp[0], regPierna);
+    pierna(pn, gp[1], regPierna);
     pn.forma(troncoPerfil(t, b, giro), 'camisa');
     if (v === 1 && opc.ribete !== false) pn.forma(curva([[CX - 2, Y.cuello + 9 + b], [CX + 6, Y.cuello + 22 + b], [CX + 14, Y.cuello + 8 + b], [CX + 10, Y.cuello + 7 + b], [CX + 6, Y.cuello + 15 + b], [CX + 2, Y.cuello + 8 + b]], true), 'ribete', true, 1.5);
     if (q.saluda && v <= 2) {
@@ -615,13 +672,54 @@ function falda(pn, tipo, v, n) {
   brazoDelante(pn, v, n);
 }
 
+// Bermudas con calcetines blancos y sandalias: las piernas del cuerpo van en color piel y esta capa pone
+// el pantalón corto (hasta la rodilla), los calcetines y el calzado encima.
+function bermudas(pn, tipo, v, n) {
+  const gl = geoPiernas(tipo, v, n), b = pose(n).bote;
+  const lerp = (a, c, f) => [a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f];
+  for (const g of gl) {
+    const [c, r, tb] = g.pts;
+    pn.f.lineCap = pn.l.lineCap = 'butt';
+    pn.tubo(curva([c, lerp(c, r, 0.5), lerp(c, r, 1.08)]), g.ancho + 5, 'pantalon');
+    pn.tubo(linea2([lerp(r, tb, 0.66), lerp(r, tb, 1.02)]), g.ancho - 1, 'calcetin');
+    pn.f.lineCap = pn.l.lineCap = 'round';
+    pn.forma(elipse(...g.zap, 0), 'zapato');
+    // tiras de la sandalia
+    const [zx, zy, rx] = g.zap;
+    pn.linea(linea2([[zx - rx * 0.5, zy - 5], [zx - rx * 0.1, zy + 1]]), 1.4);
+  }
+  if (v === 0 || v === 4) {
+    // De frente las manos caen junto a las perneras: se vuelven a dibujar encima (no la que saluda).
+    const q = pose(n), t = TIPO[tipo];
+    for (const s of [-1, 1]) {
+      if (q.saluda && s === -1 && v === 0) continue;
+      const ang = 0.16 + (q.anda ? (s * Math.sin(q.fase)) * 0.06 : 0);
+      brazo(pn, CX + s * (t.hom - 5), Y.hombro + 3 + b, s * ang, s * 0.12, true, s, false);
+    }
+  }
+  brazoDelante(pn, v, n);
+}
+
+// Acreditación de guía: cordón al cuello y tarjeta sobre el pecho.
+function acreditacion(pn, tipo, v, n) {
+  if (v >= 3) return;
+  const t = TIPO[tipo], b = pose(n).bote;
+  const x = v === 0 ? CX : v === 1 ? CX + 10 : CX + t.prof + 1, y = Y.hombro + 26 + b;
+  pn.linea(curva([[x - (v === 2 ? 14 : 8), Y.cuello + 8 + b], [x - 3, y - 6], [x, y - 2]]), 1.4);
+  if (v < 2) pn.linea(curva([[x + 8, Y.cuello + 8 + b], [x + 3, y - 6], [x, y - 2]]), 1.4);
+  const w = v === 2 ? 3 : 7;
+  pn.forma(curva([[x - w, y - 2], [x + w, y - 2], [x + w, y + 14], [x - w, y + 14]], true), 'tarjeta', true, 1.5);
+  if (v < 2) { pn.forma(curva([[x - w, y - 2], [x + w, y - 2], [x + w, y + 3], [x - w, y + 3]], true), 'bolso', true, 1.2); pn.linea(linea2([[x - 4, y + 8], [x + 4, y + 8]]), 1.2); }
+  brazoDelante(pn, v, n);
+}
+
 // ------------------------------------------------------------------ atlas
 // Construye las texturas: cuerpos y capas de cuerpo (celdas W×H) y capas de cabeza (celdas W×CABEZA_H).
 export function construirAtlas(estilo = 'familia') {
   ESTILO = estilo; LW = FAM() ? 2.2 : 1.9;
   const pn = new Pintor(W, H);
-  const celdasA = (CUERPOS.length + CAPAS_CUERPO.length) * VISTAS * POSES;
-  const colsA = 16, filasA = Math.ceil(celdasA / colsA);
+  const celdasA = (CUERPOS.length + CAPAS_CUERPO.length + CAPAS_GORDO.length) * VISTAS * POSES;
+  const colsA = 32, filasA = Math.ceil(celdasA / colsA);
   const A = { w: colsA * W, h: filasA * H, cols: colsA };
   A.datos = new Uint8Array(A.w * A.h * 4);
   const celdasB = CAPAS_CABEZA.length * VISTAS * POSES;
@@ -634,14 +732,21 @@ export function construirAtlas(estilo = 'familia') {
   for (const tipo of CUERPOS) for (let n = 0; n < POSES; n++) for (let v = 0; v < VISTAS; v++) {
     pn.limpiar(); cuerpo(pn, tipo, v, n); const [x, y] = celdaA(); pn.leer(A.datos, A.w, x, y);
   }
-  const fCapa = { delantal, bolso, camara, falda };
+  const fCapa = { delantal, bolso, camara, falda, bermudas, acreditacion };
   for (const capa of CAPAS_CUERPO) for (let n = 0; n < POSES; n++) for (let v = 0; v < VISTAS; v++) {
     pn.limpiar(); fCapa[capa](pn, 'normal', v, n); const [x, y] = celdaA(); pn.leer(A.datos, A.w, x, y);
+  }
+  for (const capa of CAPAS_GORDO) for (let n = 0; n < POSES; n++) for (let v = 0; v < VISTAS; v++) {
+    pn.limpiar(); fCapa[capa](pn, 'gordo', v, n); const [x, y] = celdaA(); pn.leer(A.datos, A.w, x, y);
   }
   for (const capa of CAPAS_CABEZA) for (let n = 0; n < POSES; n++) for (let v = 0; v < VISTAS; v++) {
     pnB.limpiar();
     const b = pose(n).bote;
-    if (capa.startsWith('pelo')) pelo(pnB, +capa[4], v, b);
+    if (capa === 'pelo6') coleta(pnB, v, b);
+    else if (capa === 'sombrero') sombrero(pnB, v, b);
+    else if (capa === 'pendientes') pendientes(pnB, v, b);
+    else if (capa === 'mofletes') mofletes(pnB, v, b);
+    else if (capa.startsWith('pelo')) pelo(pnB, +capa[4], v, b);
     else if (capa === 'barba') barba(pnB, v, b);
     else if (capa === 'gafas') gafas(pnB, v, b);
     else if (capa === 'gorra') gorra(pnB, v, b);

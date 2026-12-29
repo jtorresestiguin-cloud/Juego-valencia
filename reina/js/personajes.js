@@ -214,7 +214,8 @@ export class Gente {
       this.personas.forEach((p, k) => {
         const a = p.a;
         let m = 0;
-        if (a.gorra) m += bit('gorra'); else m += bit('pelo' + (a.estilo ?? 0));
+        if (a.gorra) m += bit('gorra'); else if (a.coleta) m += bit('pelo6'); else m += bit('pelo' + (a.estilo ?? 0));
+        for (const c of ['sombrero', 'pendientes', 'mofletes', 'bermudas', 'acreditacion']) if (a[c]) m += bit(c);
         if (a.barba) m += bit('barba');
         if (a.gafas) m += bit('gafas');
         if (a.falda) m += bit('falda');
@@ -225,11 +226,12 @@ export class Gente {
         p.mascara = m;
         p.cuerpo = (a.gordo || 0) > 0.3 ? 1 : a.mujer || a.falda ? 2 : 0;
         // En el estilo «familia» la piel amarilla pasa a tonos claros naturales (variados por persona).
-        const piel = dibujo.estilo === 'familia' && a.piel === AMARILLO ? PIEL_CLARA[k % PIEL_CLARA.length] : a.piel;
+        const piel = dibujo.estilo === 'familia' && /^#f[ef]d90f$/i.test(a.piel) ? a.pielF ||  PIEL_CLARA[k % PIEL_CLARA.length] : a.piel;
         const ante = a.antebrazo === a.piel ? piel : a.antebrazo;
         dibujo.colores(k, { piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
           barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: ante, blanco: '#ffffff', boca: '#4a1c1c', lengua: '#d4554a', delantal: '#fbfaf4',
-          bolso: a.bolsoC || '#7a4a25', sombra: '#3a3f5a', piernas: a.falda ? piel : a.pantalon, falda: a.pantalon, montura: a.montura || '#121014', metal: '#9aa3ad' });
+          bolso: a.bolsoC || '#7a4a25', sombra: '#3a3f5a', piernas: a.falda || a.bermudas ? piel : a.pantalon, falda: a.pantalon,
+          calcetin: '#ffffff', oro: a.oroC || '#e2b33c', mejillas: a.mejillasC || '#f2958a', tarjeta: '#ffffff', sombrero: a.sombreroC || '#d8cfa6', montura: a.montura || '#121014', metal: '#9aa3ad' });
       });
       this.grupo = dibujo.grupo;
       escena.add(this.grupo);

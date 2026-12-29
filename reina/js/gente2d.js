@@ -2,7 +2,7 @@
 // vertical), con la vista del dibujo elegida según desde dónde se la mira y la pose del momento. Todas las capas
 // (cuerpo, complementos, peinado, barba...) se componen en el sombreador con la paleta de cada persona.
 import * as THREE from '../lib/three.js';
-import { construirAtlas, W, H, SUELO, CABEZA_H, VISTAS, POSES, REGIONES, CUERPOS, CAPAS_CUERPO, CAPAS_CABEZA, ORDEN_CABEZA } from './dibujo2d.js';
+import { construirAtlas, W, H, SUELO, CABEZA_H, VISTAS, POSES, REGIONES, CUERPOS, CAPAS_CUERPO, CAPAS_CABEZA, ORDEN_CABEZA, CAPAS_GORDO } from './dibujo2d.js';
 
 const { attribute, uniform, textureLoad, texture, ivec2, int, float, vec2, vec3, vec4, varying, uv, floor, exp2, mod, cos, sin, atan, abs,
   round, clamp, max, min, mix, step, normalize, length, cameraPosition, mrt, Fn, If, Discard, log2 } = THREE.TSL;
@@ -111,21 +111,27 @@ export function crearGente2D(n, estilo = 'familia') {
       col.assign(mix(col, cc, a));
       alfa.assign(max(alfa, a));
     };
+    // Solo se leen las capas que lleva cada persona.
+    const capaSi = (vis, fn) => If(vis.greaterThan(0.5), fn);
     const bit = i => mod(floor(masc.add(0.25).div(exp2(float(i)))), 2);
     const colsA = atlas.A.cols, colsB = atlas.B.cols;
     // Cuerpo
     pon(capa(TA, colsA, H, cuerpoI.mul(POSES).add(poseI).mul(VISTAS).add(vi), py), float(1));
     // Complementos de cuerpo (delantal, bolso, cámara, falda)
+    const esGordo = cuerpoI.equal(1);
     CAPAS_CUERPO.forEach((nombre, c) => {
-      const celda = int((CUERPOS.length + c) * POSES * VISTAS).add(poseI.mul(VISTAS)).add(vi);
-      pon(capa(TA, colsA, H, celda, py), bit(c));
+      const g = CAPAS_GORDO.indexOf(nombre);
+      let base0 = int((CUERPOS.length + c) * POSES * VISTAS);
+      if (g >= 0) base0 = esGordo.select(int((CUERPOS.length + CAPAS_CUERPO.length + g) * POSES * VISTAS), base0);
+      const celda = base0.add(poseI.mul(VISTAS)).add(vi);
+      capaSi(bit(c), () => pon(capa(TA, colsA, H, celda, py), float(1)));
     });
     // Capas de la cabeza (solo en la franja de arriba)
     const enCabeza = step(py, float(CABEZA_H - 1));
     for (const nombre of ORDEN_CABEZA) {
       const c = CAPAS_CABEZA.indexOf(nombre);
       const celda = int(c * POSES * VISTAS).add(poseI.mul(VISTAS)).add(vi);
-      pon(capa(TB, colsB, CABEZA_H, celda, min(py, float(CABEZA_H - 1))), bit(CAPAS_CUERPO.length + c).mul(enCabeza));
+      capaSi(bit(CAPAS_CUERPO.length + c).mul(enCabeza), () => pon(capa(TB, colsB, CABEZA_H, celda, min(py, float(CABEZA_H - 1))), float(1)));
     }
     if (DBG === 1) return vec4(vV.x.div(4), vV.y, vV.z.div(2), 1);
     if (DBG === 2) { const s0 = capa(TA, colsA, H, cuerpoI.mul(POSES).add(poseI).mul(VISTAS).add(vi), py); return vec4(s0.x.div(20), s0.y, s0.w, 1); }
