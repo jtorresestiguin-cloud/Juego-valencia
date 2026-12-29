@@ -73,6 +73,8 @@ export const GRUPOS = {
     ['safra', 'Azafrán', 7, '🌼', 0], ['pebre_roig', 'Pimentón', 2.5, '🌶️', 0], ['romer', 'Romero', 1.5, '🌿', 0]] },
   m_forn: { titulo: 'Horno del mercado', color: '#b9770e', fondo: '#ffe9b5', items: [
     ['pa', 'Pan de pueblo', 1.6, '🥖', 10], ['coca_llanda', 'Coca de llanda', 2.5, '🍰', 14], ['empanadilla', 'Empanadilla', 1.8, '🥟', 14]] },
+  m_arros: { titulo: 'Arroz y legumbres', color: '#b08d57', fondo: '#fbf1dc', items: [
+    ['arros', 'Arroz bomba (1 kg)', 2.8, '🍚', 0], ['garrofo', 'Garrofó seco', 3.5, '🫘', 0], ['cigrons', 'Garbanzos', 2.2, '🫘', 0], ['oli', 'Aceite de oliva', 6.5, '🫒', 0]] },
   m_formatge: { titulo: 'Quesería', color: '#ca6f1e', fondo: '#fff1d6', items: [
     ['formatge', 'Queso de cabra', 6, '🧀', 15], ['tronxo', 'Queso tierno', 4.5, '🧀', 15], ['mel', 'Miel de azahar', 7, '🍯', 12]] },
 };

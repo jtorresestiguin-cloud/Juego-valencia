@@ -66,3 +66,20 @@ kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: r
 .barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e8b04a, #f3d37a); transition: width .3s; }
 #cargando { font-size: 14px; opacity: .85; }
 #carga small { position: absolute; bottom: 14px; left: 0; right: 0; font-size: 11px; opacity: .5; padding: 0 16px; }
+
+/* Misiones: lista de tareas (arriba a la izquierda) y diálogos. */
+#mision { position: absolute; left: 16px; top: 66px; width: 240px; display: flex; flex-direction: column; gap: 8px; text-shadow: none; }
+#mision .m { background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; border-radius: 14px; box-shadow: 0 3px 0 #1c1b22; padding: 8px 10px; font-size: 13px; }
+#mision .m b { display: block; font-size: 14px; margin-bottom: 3px; color: #c0392b; }
+#mision small { display: block; margin-top: 4px; font-weight: 800; color: #1e8449; }
+.tareas { list-style: none; margin: 4px 0; }
+.tareas li { padding: 1px 0; }
+.tareas li.hecho { color: #1e8449; text-decoration: line-through; text-decoration-color: rgba(30,132,73,.5); }
+#p-lista .tareas { background: #f6efdc; border-radius: 12px; padding: 8px 12px; margin: 8px 0; font-weight: 700; }
+.dialogo { font-size: 16px; line-height: 1.45; padding: 10px 4px 4px; font-style: italic; }
+.premio { margin: 10px 0; padding: 10px; border-radius: 12px; background: #fff3c4; border: 3px dashed #f2b53a; font-weight: 800; text-align: center; }
+.acciones { display: flex; justify-content: center; padding: 8px 0 6px; }
+button.grande { padding: 10px 18px; border-radius: 14px; border: 3px solid #1c1b22; background: #5fd35f; color: #1c1b22; font: 900 16px system-ui; cursor: pointer; box-shadow: 0 4px 0 #1c1b22; }
+#aviso.npc { background: #ffd23a; }
+@media (max-width: 600px) { #mision { width: 190px; top: 60px; font-size: 12px; } }
+#mision[hidden], #aviso[hidden] { display: none; }

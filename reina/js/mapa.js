@@ -81,8 +81,17 @@ export class Mapa {
       c.lineWidth = 4 * devicePixelRatio; c.strokeStyle = '#fff'; c.strokeText(n, a, b - 9 * devicePixelRatio);
       c.fillStyle = '#1c1b22'; c.fillText(n, a, b - 9 * devicePixelRatio);
     }
+    for (const m of this.puntos?.() || []) { const [a, b] = P(m.x, m.z); this.marca(c, a, b, m, devicePixelRatio * 1.3); }
     const [a, b] = P(this.j.pos.x, this.j.pos.z);
     this.flecha(c, a, b, -this.j.yaw, 11 * devicePixelRatio);
+  }
+
+  marca(c, x, y, m, k) {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    c.fillStyle = m.color; c.strokeStyle = '#1c1b22'; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(0, 0, 7, 0, Math.PI * 2); c.fill(); c.stroke();
+    if (m.texto) { c.fillStyle = '#1c1b22'; c.font = '900 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.texto, 0, 0.5); }
+    c.restore();
   }
 
   flecha(c, x, y, rot, t) {
@@ -103,6 +112,13 @@ export class Mapa {
     const zoom = this.j.modo === 'dron' ? 0.45 : 1.15;
     c.rotate(this.j.yaw); c.scale(zoom, zoom);
     c.drawImage(this.base, -(p.x - this.o.x0) * E, -(p.z - this.o.z0) * E);
+    // Marcas de misión (si quedan fuera del círculo, se pegan al borde para indicar la dirección).
+    const R = (w / 2 - 12) / zoom;
+    for (const m of this.puntos?.() || []) {
+      let dx = (m.x - p.x) * E, dz = (m.z - p.z) * E; const d = Math.hypot(dx, dz);
+      if (d > R) { dx *= R / d; dz *= R / d; }
+      this.marca(c, dx, dz, m, 1 / zoom);
+    }
     // Norte.
     c.restore();
     c.save(); c.translate(w / 2, h / 2); c.rotate(this.j.yaw);

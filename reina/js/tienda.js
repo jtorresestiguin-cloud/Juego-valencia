@@ -4,6 +4,7 @@
 import { GRUPOS, surtido } from './catalogo.js';
 
 const CLAVE = 'reina.partida.v1';
+const SALUDOS = ['¡Bon dia! ¿Qué te pongo?', '¡Fresquito, fresquito!', '¿Qué va a ser hoy?', '¡Pruébalo, que está buenísimo!', '¡Mira qué género más bueno!', '¡Hoy lo tengo de oferta!'];
 const $ = id => document.getElementById(id);
 const euros = n => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,7 +16,8 @@ export class Tiendas {
     this.estado = this.cargar();
     // Rejilla sencilla para encontrar el local más próximo.
     this.celdas = new Map();
-    for (const l of lista) { const k = this.clave(l.puerta.x, l.puerta.z); (this.celdas.get(k) || this.celdas.set(k, []).get(k)).push(l); }
+    for (const l of lista) this.registrar(l);
+    this.acciones = {}; // acciones extra de los paneles (misiones)
 
     $('aviso').addEventListener('click', e => { e.stopPropagation(); if (this.cerca) this.abrir(this.cerca); });
     $('p-cerrar').addEventListener('click', e => { e.stopPropagation(); this.cerrar(); });
@@ -26,6 +28,7 @@ export class Tiendas {
       if (b.dataset.acc === 'comprar') this.comprar(b.dataset.id);
       if (b.dataset.acc === 'usar') this.usar(b.dataset.id);
       if (b.dataset.acc === 'sacar') this.sacar(+b.dataset.n);
+      this.acciones[b.dataset.acc]?.(b.dataset);
     });
     addEventListener('keydown', e => {
       if (e.code === 'KeyE' && !this.abierta && this.cerca) this.abrir(this.cerca);
@@ -34,6 +37,9 @@ export class Tiendas {
     });
     this.pintarHUD();
   }
+
+  // Añade algo con lo que se puede interactuar (local, puesto o personaje).
+  registrar(l) { const k = this.clave(l.puerta.x, l.puerta.z); (this.celdas.get(k) || this.celdas.set(k, []).get(k)).push(l); }
 
   clave(x, z) { return Math.floor(x / 8) * 100003 + Math.floor(z / 8); }
 
@@ -87,8 +93,10 @@ export class Tiendas {
       const a = $('aviso');
       if (mejor) {
         const g = GRUPOS[mejor.grupo] || GRUPOS.tienda;
-        a.innerHTML = `<kbd>E</kbd> ${mejor.grupo === 'cajero' ? 'Usar' : 'Entrar en'} <b>${esc(mejor.nombre)}</b> <small>${esc(g.titulo)}</small>`;
+        const verbo = mejor.aviso || (mejor.grupo === 'cajero' ? 'Usar' : mejor.clase === 'mercado' ? 'Comprar en' : 'Entrar en');
+        a.innerHTML = `<kbd>E</kbd> ${verbo} <b>${esc(mejor.nombre)}</b> <small>${esc(mejor.subtitulo || g.titulo)}</small>`;
         a.hidden = false;
+        a.classList.toggle('npc', !!mejor.abrir);
       } else a.hidden = true;
     }
   }
@@ -101,9 +109,10 @@ export class Tiendas {
   abrir(l) {
     this.abierta = l; this.pausar(true);
     $('aviso').hidden = true;
+    if (l.abrir) { l.abrir(); $('panel').hidden = false; return; }
     const g = GRUPOS[l.grupo] || GRUPOS.tienda;
     $('p-titulo').textContent = l.nombre;
-    $('p-sub').textContent = g.titulo;
+    $('p-sub').textContent = l.clase === 'mercado' ? `${g.titulo} · «${SALUDOS[Math.floor(Math.random() * SALUDOS.length)]}»` : g.titulo;
     $('panel').style.setProperty('--color', g.color);
     this.pintarTienda();
     $('panel').hidden = false;
@@ -128,6 +137,7 @@ export class Tiendas {
     const m = this.estado.mochila[id] ||= { n: 0, nombre: it.nombre, icono: it.icono, energia: it.energia };
     m.n++;
     this.brindis(`Has comprado ${it.icono} ${it.nombre} en ${this.abierta.nombre}`);
+    this.alCambiar?.();
     this.guardar(); this.pintarHUD(); this.pintarTienda();
   }
 
@@ -159,6 +169,7 @@ export class Tiendas {
     v.n--; if (!v.n) delete this.estado.mochila[id];
     this.estado.energia = Math.min(100, this.estado.energia + v.energia);
     this.brindis(`¡Qué rico! ${v.icono} +${v.energia} de energía`);
+    this.alCambiar?.();
     this.guardar(); this.pintarHUD(); this.pintarMochila();
   }
 

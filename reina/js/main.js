@@ -13,6 +13,8 @@ import { crearMonumentos2, excluidoDibujo2, excluidoColision2, poligonosMonument
 import { crearLocales } from './locales.js';
 import { Tiendas } from './tienda.js';
 import { Mapa } from './mapa.js';
+import { Gente } from './personajes.js';
+import { Misiones } from './misiones.js';
 
 const excluidoDibujo = b => exD1(b) || excluidoDibujo2(b);
 const excluidoColision = b => exC1(b) || excluidoColision2(b);
@@ -130,6 +132,12 @@ async function arrancar() {
   };
   const mapa = new Mapa(zona, jugador, loc.lista, (x, z) => { const s = buscarLibre(x, z); if (s) { jugador.pos.set(s[0], 0, s[1]); jugador.vel.set(0, 0, 0); } });
 
+  // Misiones y gente: paseantes por las calles reales, vendedores del Mercat y personajes con encargos.
+  progreso('Paseantes y vendedores', 0.86);
+  const misiones = new Misiones(escena, tiendas, buscarLibre);
+  const gente = new Gente(escena, zona, { paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
+  mapa.puntos = () => misiones.puntos();
+
   progreso('Compilando sombreadores', 0.9);
   jugador.actualizar(0);
   await renderer.compileAsync(escena, camara);
@@ -178,6 +186,8 @@ async function arrancar() {
   renderer.setAnimationLoop(() => {
     reloj.update(); const dt = Math.min(reloj.getDelta(), 0.05);
     jugador.actualizar(dt);
+    gente.actualizar(dt, jugador);
+    misiones.actualizar(dt, jugador);
     tiendas.actualizar(dt);
     mapa.actualizar(dt);
     // La caja de sombras sigue al jugador (encajada a la rejilla de texeles para que no «tiemble»).
@@ -192,7 +202,7 @@ async function arrancar() {
   });
 
   addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, locales: loc.lista, listo: true };
+  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, locales: loc.lista, listo: true };
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).

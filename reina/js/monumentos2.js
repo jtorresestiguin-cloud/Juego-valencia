@@ -355,6 +355,7 @@ const PUESTOS = [
   ['m_especies', 'Espècies', ['fruta2', 'fruta1', 'fruta4', 'madera']],
   ['m_forn', 'Forn', ['piedra', 'piedraClara', 'madera', 'fruta4']],
   ['m_formatge', 'Formatges', ['fruta4', 'piedraClara', 'fruta4', 'blanco']],
+  ['m_arros', 'Arròs i llegums', ['piedraClara', 'blanco', 'madera', 'fruta4']],
 ];
 const NOMS = ['Amparo', 'Vicent', 'Rosa', 'Pepe', 'Lola', 'Toni', 'Maria', 'Quique', 'Neus', 'Pau', 'Carme', 'Ximo', 'Empar', 'Batiste', 'Fina', 'Rafa', 'Teresa', 'Paco', 'Lluïsa', 'Jaume', 'Pilar', 'Manolo', 'Consuelo', 'Salva'];
 
@@ -512,12 +513,13 @@ function mercatCentral(todos, zona) {
     const grupoP = real ? (real.clase === 'pub' ? 'bar' : real.clase === 'greengrocer' ? 'm_fruta' : 'm_secs') : cat;
     k++;
     const P = (g, gx = 0, gy = 0, gz = 0) => { g.translate(gx, gy, gz); return enCara(g, x, z, mira, 0); };
-    M.add('blanco', P(new THREE.BoxGeometry(2.7, 1.0, 1.2), 0, 0.5, 0));
-    M.add(colores[0], P(new THREE.BoxGeometry(2.72, 0.24, 1.22), 0, 0.86, 0));
+    // Mostrador delante, hueco para el vendedor y estantería detrás.
+    M.add('blanco', P(new THREE.BoxGeometry(2.7, 1.0, 0.8), 0, 0.5, 0.4));
+    M.add(colores[0], P(new THREE.BoxGeometry(2.72, 0.24, 0.82), 0, 0.86, 0.4));
     M.add('madera', P(new THREE.BoxGeometry(2.7, 1.7, 0.4), 0, 0.85, -0.95));
     for (let i = 0; i < 8; i++) {
       const g = new THREE.IcosahedronGeometry(0.15 + rnd() * 0.07, 1);
-      M.add(colores[i % colores.length], P(g, -1.1 + (i % 4) * 0.72 + rnd() * 0.1, 1.12, (i < 4 ? 0.25 : -0.25)));
+      M.add(colores[i % colores.length], P(g, -1.1 + (i % 4) * 0.72 + rnd() * 0.1, 1.12, (i < 4 ? 0.6 : 0.25)));
       const h = new THREE.IcosahedronGeometry(0.14, 1);
       M.add(colores[(i + 1) % colores.length], P(h, -1.1 + (i % 4) * 0.72, 1.85 + (i < 4 ? 0 : -0.55), -0.72));
     }
@@ -525,7 +527,9 @@ function mercatCentral(todos, zona) {
     M.add('hierro', P(new THREE.BoxGeometry(2.46, 0.56, 0.05), 0, 2.55, -1.15)); // trasera del rótulo
     postes.push({ x, z, r: 1.35 });
     const nx = Math.sin(mira), nz = Math.cos(mira);
-    puestos.push({ x: x + nx * 0.62, z: z + nz * 0.62, nx, nz, nombre, clase: 'mercado', grupo: grupoP, cartel: { x: x - nx * 1.12, z: z - nz * 1.12, y: 2.55, ang: mira, w: 2.4, h: 0.5 } });
+    puestos.push({ x: x + nx * 1.5, z: z + nz * 1.5, nx, nz, nombre, clase: 'mercado', grupo: grupoP,
+      cartel: { x: x - nx * 1.12, z: z - nz * 1.12, y: 2.55, ang: mira, w: 2.4, h: 0.5 },
+      vendedor: { x: x - nx * 0.38, z: z - nz * 0.38, ang: mira }, centro: { x, z } });
   }
   const gr = new THREE.Group(); gr.name = 'Mercat Central';
   gr.add(M.grupo('Mercat'));
