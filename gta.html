@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>VLC: Ciutat Oberta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;600;700&family=Archivo+Black&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hud-gta.css">
+<link rel="stylesheet" href="hud-sa.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="bubbles"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topright">
+    <div id="sa-row">
+      <div id="weapon"><span id="weapon-icon">👊</span><small id="weapon-ammo"></small></div>
+      <div id="sa-right">
+        <div id="hud-time">11:00</div>
+        <div class="sabar"><i id="sa-armor"></i></div>
+        <div class="sabar red"><i id="sa-health"></i></div>
+      </div>
+    </div>
+    <div id="hud-money">€00000000</div>
+    <div id="hud-stars"></div>
+    <div id="hud-oranges">🍊 0/30</div>
+  </div>
+  <div id="mission" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="bust" class="hidden"><div>¡La policía te rodea! ¡Huye!</div><div class="bar"><i id="bust-fill"></i></div></div>
+  <div id="toasts"></div>
+  <div id="bigmsg"></div>
+  <div id="splats"></div>
+  <div id="fade"></div>
+  <div id="radar">
+    <div id="mapwrap"><canvas id="minimap" width="200" height="200"></canvas></div>
+    <div id="needs">
+      <div class="need" title="Salud"><div class="bar health"><i id="n-health"></i></div></div>
+      <div class="need" title="Energía"><div class="bar energy"><i id="n-energy"></i></div></div>
+      <div class="need half" title="Hambre"><span>🍽</span><div class="bar"><i id="n-hunger"></i></div></div>
+      <div class="need half" title="Diversión"><span>🎉</span><div class="bar"><i id="n-fun"></i></div></div>
+    </div>
+    <div class="mood"><span id="mood-icon">😊</span> <span id="pname">Tú</span></div>
+  </div>
+  <div id="speedo" class="hidden"><b id="kmh">0</b><small>km/h</small><div class="bar"><i id="car-hp"></i></div></div>
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="knob"></div></div>
+    <div id="tbtns">
+      <button data-k="KeyE">E</button><button data-k="ShiftLeft">🏃</button>
+      <button data-k="Space">⤒</button><button data-k="KeyG">👋</button><button data-k="KeyS" id="tbrake">⏪</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pantalla de inicio: crea tu personaje -->
+<div id="start">
+  <div class="panel">
+    <h1>VLC<span>Ciutat Oberta</span></h1>
+    <p class="sub">Las calles y edificios reales de València. Un mundo abierto con muñecos animados. Conduce, explora, haz amigos, reparte paellas y quema la falla.</p>
+    <div id="loading">Construyendo València…</div>
+    <div id="cas" class="hidden">
+      <h2>Crea tu personaje</h2>
+      <label>Nombre <input id="name" maxlength="14" value="Vicent"></label>
+      <div class="casrow">
+        <button data-c="female">Chico / Chica</button>
+        <button data-c="hairStyle">Peinado</button>
+        <button data-c="hair">Color de pelo</button>
+        <button data-c="skin">Piel</button>
+        <button data-c="shirt">Camiseta</button>
+        <button data-c="pants">Pantalón</button>
+      </div>
+      <button id="play">¡A JUGAR!</button>
+      <div class="controls">
+        <b>WASD</b> moverse/conducir · <b>Ratón</b> cámara (clic para capturar) · <b>Shift</b> correr · <b>Espacio</b> saltar / freno de mano<br>
+        <b>E</b> entrar/salir del coche e interactuar · <b>G</b> saludar a la gente · <b>H</b> claxon<br>
+        <b>Q</b> calidad · <b>V</b> primera persona · <b>O</b> realista/dibujos · <b>U</b> ocultar interfaz · <b>Rueda</b> zoom · <b>P</b> pausa · <b>M</b> silenciar
+      </div>
+    </div>
+  </div>
+</div>
+<div id="pause" class="hidden"><div class="panel"><h1>Pausa</h1><p>Pulsa <b>P</b> para continuar</p>
+  <div class="tips"><b>Consejos</b><br>
+  🥘 Ve a la <b>Paelleria La Taronja</b> (marcador amarillo) para repartir paellas.<br>
+  🚕 Sube a un <b>taxi</b> para hacer carreras.<br>
+  🍊 Hay 30 naranjas escondidas por la ciudad.<br>
+  🔥 Por la noche puedes plantarte en la <b>Plaça de l'Ajuntament</b> y hacer la <b>cremà</b> de la falla.<br>
+  💥 A las 14:00 hay <b>mascletà</b> y a medianoche fuegos artificiales en el Túria.<br>
+  🥤 Recupera energía con orxata y diviértete en la playa.</div></div></div>
+
+<script src="lib/three-bundle.js"></script>
+<script src="data/valencia.js"></script>
+<script src="data/arbolado.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/roads.js"></script>
+<script src="js/realistic.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/world.js"></script>
+<script src="js/people.js"></script>
+<script src="js/cars.js"></script>
+<script src="js/game.js"></script>
+<div id="osm">Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · Ortofoto PNOA © <a href="https://www.ign.es" target="_blank">IGN</a> · Arbolado © Ajuntament de València</div>
+</body>
+</html>
