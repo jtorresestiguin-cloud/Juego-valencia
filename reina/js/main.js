@@ -60,7 +60,11 @@ async function arrancar() {
   Object.assign(sol.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 700 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = 1;
   escena.add(sol, sol.target);
-  escena.add(new THREE.HemisphereLight(0xdcecff, 0xb8a58c, 1.1));
+  // Sombras de color, no oscuras: hemisferio con suelo violeta y un relleno frío desde el lado contrario al sol.
+  escena.add(new THREE.HemisphereLight(0xe2ecff, 0xb6a8b8, 1.1));
+  const relleno = new THREE.DirectionalLight(0xa9b8ff, 0.35);
+  relleno.position.set(-dirSol.x * 100, 60, -dirSol.z * 100);
+  escena.add(relleno);
   escena.fog = new THREE.Fog(0xa8d8f8, 320, 1100);
 
   progreso('Suelo de la plaza', 0.3);
@@ -146,32 +150,47 @@ async function arrancar() {
   let tuberia = null;
   if (!params.has('sintrazo')) {
     try {
-      const { pass, mrt, normalView, output, uv, vec2, vec4, float, abs, max, dot, smoothstep, mix, screenSize, Fn, perspectiveDepthToViewZ, cameraNear, cameraFar } = THREE.TSL;
+      const { pass, mrt, normalView, output, uv, vec2, vec3, vec4, float, abs, max, min, dot, smoothstep, mix, clamp, screenSize, Fn, perspectiveDepthToViewZ, cameraNear, cameraFar, luminance, hash, time, length } = THREE.TSL;
       const escenaPase = pass(escena, camara);
       escenaPase.setMRT(mrt({ output, normal: normalView }));
       const col = escenaPase.getTextureNode('output');
       const nor = escenaPase.getTextureNode('normal');
       const profT = escenaPase.getTextureNode('depth');
-      const prof = { sample: q => perspectiveDepthToViewZ(profT.sample(q).r, cameraNear, cameraFar) };
-      const grosor = float(Math.max(1, Math.round(renderer.getPixelRatio())));
+      const prof = { sample: q => perspectiveDepthToViewZ(profT.sample(q).r, cameraNear, cameraFar).negate() };
+      const grosor = float(Math.max(1, Math.round(renderer.getPixelRatio() * 0.9)));
       const trazo = Fn(() => {
         const p = uv(), d = vec2(grosor, grosor).div(screenSize);
-        const z0 = prof.sample(p).negate();
+        const z0 = prof.sample(p);
+        const w0 = float(1).div(z0);
         const n0 = nor.sample(p).xyz;
-        let bordeZ = float(0), bordeN = float(0);
-        for (const o of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const q = p.add(d.mul(vec2(o[0], o[1])));
-          const z = prof.sample(q).negate();
-          bordeZ = max(bordeZ, abs(z.sub(z0)).div(z0.mul(0.012).add(0.08)));
-          bordeN = max(bordeN, float(1).sub(dot(n0, nor.sample(q).xyz)));
+        // Tinta por segunda diferencia de 1/z (como en los fondos de anime): es cero en cualquier plano
+        // por oblicuo que sea, así que solo dibuja siluetas y aristas de verdad, no el suelo rasante.
+        let tinta = float(0), bordeN = float(0);
+        for (const o of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+          const dq = d.mul(vec2(o[0], o[1]));
+          const wa = float(1).div(prof.sample(p.add(dq))), wb = float(1).div(prof.sample(p.sub(dq)));
+          const c = wa.add(wb).sub(w0.mul(2)).div(w0);
+          // Convexo (lado cercano de una silueta) entinta fuerte; las esquinas interiores, suave.
+          tinta = max(tinta, max(smoothstep(0.03, 0.09, c.negate()), smoothstep(0.06, 0.2, c).mul(0.55)));
+          bordeN = max(bordeN, float(1).sub(dot(n0, nor.sample(p.add(dq)).xyz)));
         }
-        // Las líneas se adelgazan con la distancia para no ensuciar el horizonte.
-        const lejos = smoothstep(300, 800, z0);
-        const e = max(smoothstep(0.9, 1.4, bordeZ), smoothstep(0.35, 0.6, bordeN)).mul(float(1).sub(lejos));
-        return mix(col, vec4(0.06, 0.05, 0.08, 1), e);
+        const lejos = smoothstep(250, 700, z0);
+        const e = max(tinta, smoothstep(0.4, 0.7, bordeN).mul(0.85)).mul(float(1).sub(lejos));
+        // Etalonaje de dibujo animado: más saturado, sombras hacia violeta, luces cálidas, negros levantados,
+        // viñeta suave y un grano muy leve de película.
+        let c = col.rgb;
+        const l = luminance(c);
+        c = mix(vec3(l, l, l), c, 1.2);
+        c = c.add(vec3(0.012, 0.0, 0.03).mul(float(1).sub(smoothstep(0.05, 0.4, l))));
+        c = c.mul(mix(vec3(1, 1, 1), vec3(1.03, 1.01, 0.97), smoothstep(0.55, 1.0, l)));
+        c = c.mul(0.985).add(0.008);
+        const v = length(p.sub(0.5).mul(vec2(1.0, 0.8)));
+        c = c.mul(float(1).sub(smoothstep(0.45, 0.85, v).mul(0.16)));
+        return vec4(mix(clamp(c, 0, 1), vec3(0.07, 0.05, 0.1), e), 1);
       });
       tuberia = new THREE.RenderPipeline(renderer);
-      tuberia.outputNode = trazo();
+      // Suavizado SMAA del resultado: líneas limpias, sin dientes ni trazos discontinuos.
+      tuberia.outputNode = THREE.smaa ? THREE.smaa(trazo()) : trazo();
     } catch (e) { console.warn('Sin trazo de dibujo:', e); tuberia = null; }
   }
 

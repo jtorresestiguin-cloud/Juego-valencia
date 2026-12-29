@@ -76,7 +76,7 @@ export function mezclarGeometrias(lista) {
 let rampa = null;
 export function rampaToon() {
   if (rampa) return rampa;
-  const d = new Uint8Array([70, 70, 70, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
+  const d = new Uint8Array([84, 80, 100, 255, 168, 164, 178, 255, 255, 255, 255, 255]); // tonos de sombra algo violetas
   rampa = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
   rampa.minFilter = rampa.magFilter = THREE.NearestFilter;
   rampa.generateMipmaps = false; rampa.needsUpdate = true;

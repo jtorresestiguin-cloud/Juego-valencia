@@ -7,7 +7,7 @@
 import * as THREE from '../lib/three.js';
 import { azar, Rejilla, mezclarGeometrias } from './util.js';
 
-const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float } = THREE.TSL;
+const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float, distance, clamp, cameraPosition } = THREE.TSL;
 
 const AMARILLO = '#fed90f';
 const PIEL = [AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, '#a8693f', '#7c4a2c', '#c98d5a'];
@@ -148,7 +148,8 @@ function plano(color) {
 const GROSOR = 0.011;
 const matContorno = (() => {
   const m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#121014'), side: THREE.BackSide });
-  m.positionNode = positionLocal.add(normalLocal.mul(float(GROSOR)));
+  // Grosor proporcional a la distancia: el trazo mide casi lo mismo en pantalla de cerca y de lejos.
+  m.positionNode = positionLocal.add(normalLocal.mul(clamp(distance(positionLocal, cameraPosition).mul(0.0019), GROSOR * 0.7, 0.05)));
   return m;
 })();
 
@@ -223,6 +224,7 @@ export class Gente {
 
   actualizar(dt, jugador) {
     this.t += dt;
+    const tic = Math.floor(this.t * 12); this.paso12 = tic !== this.tic; this.tic = tic;
     const jx = jugador.pos.x, jz = jugador.pos.z;
     for (let i = 0; i < this.personas.length; i++) {
       const p = this.personas[i];
@@ -269,7 +271,9 @@ export class Gente {
   }
 
   esqueleto(i, p, anda) {
-    const h = this.huesos[i], s = p.a.escala, f = p.fase;
+    // Poses a 12 por segundo, como la animación de dibujos «en dos»; el desplazamiento sigue siendo suave.
+    if (this.paso12 || p.fq === undefined) { p.fq = p.fase; p.saludaT = this.t; }
+    const h = this.huesos[i], s = p.a.escala, f = p.fq;
     const paso = anda ? Math.sin(f) : 0;
     const bote = anda ? Math.abs(Math.cos(f)) * 0.035 : Math.sin(f) * 0.008;
     this._q.setFromAxisAngle(this._v.set(0, 1, 0), p.yaw);
@@ -283,7 +287,7 @@ export class Gente {
     if (p.tipo === 'vendedor' || p.tipo === 'npc') {
       // Gestos: el vendedor mueve las manos; si el jugador se acerca, saluda con la derecha.
       bI = -0.35 + Math.sin(f * 1.3) * 0.12; bD = -0.35 + Math.cos(f * 1.1) * 0.12;
-      if (p.saluda) { bD = -2.7; zD = 0.25 + Math.sin(this.t * 9 + i) * 0.35; }
+      if (p.saluda) { bD = -2.7; zD = 0.25 + Math.sin(p.saludaT * 9 + i) * 0.35; }
     } else if (p.tipo === 'cliente') { bI = -0.25; bD = -0.6 + Math.sin(f) * 0.1; }
     articula(h.brazoI, -HOMBRO[0], HOMBRO[1], bI, zI);
     articula(h.brazoD, HOMBRO[0], HOMBRO[1], bD, zD);
