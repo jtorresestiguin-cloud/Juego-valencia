@@ -14,6 +14,7 @@ import { crearLocales } from './locales.js';
 import { Tiendas } from './tienda.js';
 import { Mapa } from './mapa.js';
 import { Gente } from './personajes.js';
+import { cargarPersona } from './persona3d.js';
 import { Misiones } from './misiones.js';
 
 const excluidoDibujo = b => exD1(b) || excluidoDibujo2(b);
@@ -139,7 +140,8 @@ async function arrancar() {
   // Misiones y gente: paseantes por las calles reales, vendedores del Mercat y personajes con encargos.
   progreso('Paseantes y vendedores', 0.86);
   const misiones = new Misiones(escena, tiendas, buscarLibre);
-  const gente = new Gente(escena, zona, { paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
+  const modelo = params.has('piezas') ? null : await cargarPersona().catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
+  const gente = new Gente(escena, zona, { modelo, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
   mapa.puntos = () => misiones.puntos();
 
   progreso('Compilando sombreadores', 0.9);

@@ -3,9 +3,11 @@
 // Estética de ilustración de dibujos de la tele: piel amarilla plana, contorno negro grueso (casco invertido
 // por pieza), sombra muy suave y lavanda, ojos grandes que se tocan con pupila de punto y párpado, nariz
 // alargada, hocico, cuello largo, brazos con codo, manos grandes de cuatro dedos, tronco redondeado y ropa de colores planos. Personajes originales.
-// Todo va instanciado por piezas con un esqueleto mínimo (cuerpo, brazos, piernas) para andar y saludar.
+// Con el modelo de Blender (persona3d.js) todos son una sola malla instanciada con poses horneadas; sin él
+// (o con ?piezas) se usan figuras de piezas simples con un esqueleto mínimo para andar y saludar.
 import * as THREE from '../lib/three.js';
 import { azar, Rejilla, mezclarGeometrias } from './util.js';
+import { mallaGente } from './persona3d.js';
 
 const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float, distance, clamp, cameraPosition, mrt } = THREE.TSL;
 // Los personajes van «en celuloide»: se marcan para que el filtro de gouache del fondo no los pinte.
@@ -124,7 +126,7 @@ export function aspectoAzar(r, extra = {}) {
   const mujer = r() < 0.5;
   const a = {
     piel: p(PIEL), pelo: mayor ? p(CANAS) : p(PELO), camisa: p(CAMISA), pantalon: p(PANTALON), zapato: r() < 0.6 ? '#2b2b33' : '#f2f2f2',
-    estilo: mujer ? (r() < 0.55 ? 2 : r() < 0.5 ? 3 : 0) : (r() < 0.45 ? 0 : r() < 0.6 ? 1 : 4),
+    estilo: mujer ? (r() < 0.5 ? 2 : r() < 0.4 ? 3 : r() < 0.5 ? 5 : 0) : (r() < 0.42 ? 0 : r() < 0.5 ? 1 : r() < 0.6 ? 4 : 5),
     falda: mujer && r() < 0.4, gorra: r() < 0.08, gorraC: p(CAMISA), delantal: false,
     barba: !mujer && !nino && r() < 0.45, gafas: r() < (mayor ? 0.65 : 0.3), montura: '#121014',
     parpado: r() < 0.35, ribete: r() < 0.35 ? p(['#1c1b22', '#1c1b22', '#f6f1e4', '#e8402f']) : null,
@@ -162,7 +164,7 @@ const matContorno = (() => {
 })();
 
 export class Gente {
-  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [] } = {}) {
+  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [], modelo = null } = {}) {
     this.r = azar(2024);
     this.personas = [];
     // Grafo de calles (vértices de OSM unidos por tramos) para que los paseantes sigan calles reales.
@@ -193,7 +195,33 @@ export class Gente {
     }
     for (const e of especiales) this.personas.push({ tipo: 'npc', fase: 0, yaw: e.yaw ?? 0, ...e, a: aspectoAzar(this.r, e.aspecto) });
 
-    // Una malla instanciada por pieza.
+    this.t = 0;
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
+    if (modelo) {
+      // Personaje de Blender: una sola malla instanciada con poses horneadas.
+      this.modelo = modelo;
+      this.vat = mallaGente(modelo, this.personas.length);
+      const bit = n => 2 ** modelo.grupos.indexOf(n);
+      this.personas.forEach((p, k) => {
+        const a = p.a;
+        let m = bit('siempre');
+        if (a.gorra) m += bit('gorra'); else m += bit('pelo' + (a.estilo ?? 0));
+        if (a.barba) m += bit('barba');
+        if (a.gafas) m += bit('gafas');
+        if (a.falda) m += bit('falda');
+        if (a.delantal) m += bit('delantal');
+        if (a.parpado) m += bit('parpado');
+        if (a.ribete) m += bit('ribete');
+        p.mascara = m;
+        const c = { piel: a.piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
+          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: a.antebrazo, blanco: '#ffffff', negro: '#121014', montura: a.montura || '#121014', delantal: '#fbfaf4' };
+        this.vat.colores(k, modelo.regiones.map(r => c[r] || '#ff00ff'));
+      });
+      this.grupo = this.vat.grupo;
+      escena.add(this.grupo);
+      return;
+    }
+    // Sin modelo: figuras de piezas simples, una malla instanciada por pieza.
     const G = geometrias();
     this.mallas = [];
     const grupo = new THREE.Group(); grupo.name = 'gente';
@@ -217,8 +245,6 @@ export class Gente {
     this.grupo = grupo;
     escena.add(grupo);
     this.huesos = this.personas.map(() => ({ cuerpo: new THREE.Matrix4(), brazoI: new THREE.Matrix4(), brazoD: new THREE.Matrix4(), piernaI: new THREE.Matrix4(), piernaD: new THREE.Matrix4() }));
-    this.t = 0;
-    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
   }
 
   // Coloca un paseante en un tramo de calle a cierta distancia del jugador.
@@ -239,7 +265,7 @@ export class Gente {
       let anda = 0;
       if (p.tipo === 'paseante') {
         if (!p.viva || Math.hypot(p.x - jx, p.z - jz) > 140) this.aparecer(p, jx, jz, p.viva ? 45 : 8, p.viva ? 110 : 100);
-        if (!p.viva) continue;
+        if (!p.viva) { if (this.vat) this.vat.poner(i, 0, -50, 0, 0, 0, 0, 0); continue; }
         const dx = p.B.x - p.A.x, dz = p.B.z - p.A.z, L = Math.hypot(dx, dz) || 1;
         const ux = dx / L, uz = dz / L;
         // Si el jugador está justo delante, se para un momento.
@@ -270,12 +296,25 @@ export class Gente {
         const ex = jx - p.x, ez = jz - p.z, d = Math.hypot(ex, ez), m = 0.55 * p.a.escala;
         if (d < m && d > 1e-4) { jugador.pos.x = p.x + ex / d * m; jugador.pos.z = p.z + ez / d * m; }
       }
-      this.esqueleto(i, p, anda);
+      if (this.vat) this.pose(i, p, anda); else this.esqueleto(i, p, anda);
     }
+    if (this.vat) { this.vat.subir(); return; }
     for (const { m, hueso, quien } of this.mallas) {
       for (let k = 0; k < quien.length; k++) m.setMatrixAt(k, this.huesos[quien[k]][hueso]);
       m.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  // Pose horneada: elige el ciclo según lo que hace cada uno y el fotograma (a 12 por segundo).
+  pose(i, p, anda) {
+    const C = this.modelo.clips;
+    let clip, f;
+    if (anda) { clip = C.andar; f = Math.floor(p.fase / (2 * Math.PI) * clip[1]); }
+    else if (p.tipo === 'vendedor' || p.tipo === 'npc') { clip = p.saluda ? C.saludo : C.gesto; f = Math.floor((this.t + i * 0.37) * (p.saluda ? 10 : 8)); }
+    else if (p.tipo === 'cliente') { clip = C.mostrador; f = Math.floor((this.t + i * 0.5) * 3); }
+    else { clip = C.quieto; f = Math.floor((this.t + i * 0.41) * 6); }
+    const marco = clip[0] + ((f % clip[1]) + clip[1]) % clip[1];
+    this.vat.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, marco, p.mascara);
   }
 
   esqueleto(i, p, anda) {
