@@ -8,6 +8,7 @@
 import * as THREE from '../lib/three.js';
 import { azar, Rejilla, mezclarGeometrias } from './util.js';
 import { mallaGente } from './persona3d.js';
+import { CAPAS } from './gente2d.js';
 
 const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, float, distance, clamp, cameraPosition, mrt } = THREE.TSL;
 // Los personajes van «en celuloide»: se marcan para que el filtro de gouache del fondo no los pinte.
@@ -138,7 +139,7 @@ export function aspectoAzar(r, extra = {}) {
     mangaLarga: r() < 0.2,
     gordo: nino ? 0 : r() < 0.3 ? 0.35 + r() * 0.65 : r() < 0.25 ? -0.3 - r() * 0.15 : 0,
     bolso: r() < (mujer ? 0.35 : 0.07), bolsoC: p(['#7a4a25', '#2b2b33', '#c0392b', '#d9b26a', '#2a6f5e']), camara: r() < 0.04,
-    escala: nino ? 0.62 + r() * 0.08 : (mujer ? 0.93 : 0.98) + r() * 0.08, mayor,
+    escala: nino ? 0.62 + r() * 0.08 : (mujer ? 0.93 : 0.98) + r() * 0.08, mayor, mujer,
   };
   a.barbaC = a.pelo;
   // Como la ilustración de referencia: camiseta blanca con ribete negro, pantalón verde oliva, gafas
@@ -171,7 +172,7 @@ const matContorno = (() => {
 })();
 
 export class Gente {
-  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [], modelo = null } = {}) {
+  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [], modelo = null, dibujo = null } = {}) {
     this.r = azar(2024);
     this.personas = [];
     // Grafo de calles (vértices de OSM unidos por tramos) para que los paseantes sigan calles reales.
@@ -204,6 +205,32 @@ export class Gente {
 
     this.t = 0;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
+    if (dibujo) {
+      // Personajes dibujados en 2D (gente2d.js): un recorte por persona con sus capas y su paleta.
+      this.spr = dibujo;
+      const bit = n => 2 ** CAPAS.indexOf(n);
+      this.bits2 = { hablar: bit('hablar'), cerrados: bit('ojos_cerrados'), parpado: bit('parpado') };
+      this.personas.forEach((p, k) => {
+        const a = p.a;
+        let m = 0;
+        if (a.gorra) m += bit('gorra'); else m += bit('pelo' + (a.estilo ?? 0));
+        if (a.barba) m += bit('barba');
+        if (a.gafas) m += bit('gafas');
+        if (a.falda) m += bit('falda');
+        if (a.delantal) m += bit('delantal');
+        if (a.parpado) m += bit('parpado');
+        if (a.bolso) m += bit('bolso');
+        if (a.camara) m += bit('camara');
+        p.mascara = m;
+        p.cuerpo = (a.gordo || 0) > 0.3 ? 1 : a.mujer || a.falda ? 2 : 0;
+        dibujo.colores(k, { piel: a.piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
+          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: a.antebrazo, blanco: '#ffffff', boca: '#4a1c1c', lengua: '#d4554a', delantal: '#fbfaf4',
+          bolso: a.bolsoC || '#7a4a25', sombra: '#3a3f5a', piernas: a.falda ? a.piel : a.pantalon, falda: a.pantalon, montura: a.montura || '#121014', metal: '#9aa3ad' });
+      });
+      this.grupo = dibujo.grupo;
+      escena.add(this.grupo);
+      return;
+    }
     if (modelo) {
       // Personaje de Blender: una sola malla instanciada con poses horneadas.
       this.vat = mallaGente(Array.isArray(modelo) ? modelo : [modelo], this.personas.length);
@@ -273,6 +300,7 @@ export class Gente {
     const jx = jugador.pos.x, jz = jugador.pos.z;
     this._jx = jx; this._jz = jz;
     if (this.vat) this.vat.empezar();
+    if (this.spr) this.spr.empezar();
     for (let i = 0; i < this.personas.length; i++) {
       const p = this.personas[i];
       let anda = 0;
@@ -309,13 +337,28 @@ export class Gente {
         const ex = jx - p.x, ez = jz - p.z, d = Math.hypot(ex, ez), m = 0.55 * p.a.escala;
         if (d < m && d > 1e-4) { jugador.pos.x = p.x + ex / d * m; jugador.pos.z = p.z + ez / d * m; }
       }
-      if (this.vat) this.pose(i, p, anda); else this.esqueleto(i, p, anda);
+      if (this.spr) this.pose2d(i, p, anda); else if (this.vat) this.pose(i, p, anda); else this.esqueleto(i, p, anda);
     }
+    if (this.spr) { this.spr.subir(this.camara, this.altoPantalla); return; }
     if (this.vat) { this.vat.subir(); return; }
     for (const { m, hueso, quien } of this.mallas) {
       for (let k = 0; k < quien.length; k++) m.setMatrixAt(k, this.huesos[quien[k]][hueso]);
       m.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  // Pose del dibujo 2D: quieto, cuatro pasos de andar o saludo; parpadeo y boca al hablar como capas.
+  pose2d(i, p, anda) {
+    let n = 0;
+    if (anda) n = 1 + (((Math.floor(p.fase / (2 * Math.PI) * 4) % 4) + 4) % 4);
+    else if ((p.tipo === 'vendedor' || p.tipo === 'npc') && p.saluda) n = 5 + (Math.floor(this.t * 4 + i) % 2);
+    const B = this.bits2;
+    let m = p.mascara;
+    const ciclo = 3.2 + (i % 7) * 0.45;
+    if ((this.t + i * 1.37) % ciclo < 0.13) { m += B.cerrados; if (p.a.parpado) m -= B.parpado; }
+    if ((p.tipo === 'vendedor' || p.tipo === 'npc') && p.saluda && Math.floor(this.t * 7 + i) % 3 !== 0 && Math.floor(this.t * 1.3 + i) % 4 !== 3) m += B.hablar;
+    if (Math.hypot(p.x - this._jx, p.z - this._jz) > 170) return;
+    this.spr.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, n, p.cuerpo, m);
   }
 
   // Pose horneada: elige el ciclo según lo que hace cada uno y el fotograma (a 12 por segundo).
