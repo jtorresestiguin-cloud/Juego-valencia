@@ -15,6 +15,7 @@ const { normalWorld, positionLocal, normalLocal, vec3, mix, smoothstep, dot, flo
 const CEL = () => mrt({ pintable: float(0) });
 
 const AMARILLO = '#fed90f';
+const PIEL_CLARA = ['#f6cfae', '#f2c29c', '#f8d9bd', '#eab894', '#f4c8a6'];
 const PIEL = [AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, AMARILLO, '#a8693f', '#7c4a2c', '#c98d5a'];
 const PELO = ['#3a2a1e', '#4a2f1b', '#5a3d27', '#1c1b22', '#7a4a25', '#c9893a', '#2a3550', '#9a9a9a'];
 const CANAS = ['#c8c8cc', '#a9a9ae', '#e2e2e6'];
@@ -223,9 +224,12 @@ export class Gente {
         if (a.camara) m += bit('camara');
         p.mascara = m;
         p.cuerpo = (a.gordo || 0) > 0.3 ? 1 : a.mujer || a.falda ? 2 : 0;
-        dibujo.colores(k, { piel: a.piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
-          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: a.antebrazo, blanco: '#ffffff', boca: '#4a1c1c', lengua: '#d4554a', delantal: '#fbfaf4',
-          bolso: a.bolsoC || '#7a4a25', sombra: '#3a3f5a', piernas: a.falda ? a.piel : a.pantalon, falda: a.pantalon, montura: a.montura || '#121014', metal: '#9aa3ad' });
+        // En el estilo «familia» la piel amarilla pasa a tonos claros naturales (variados por persona).
+        const piel = dibujo.estilo === 'familia' && a.piel === AMARILLO ? PIEL_CLARA[k % PIEL_CLARA.length] : a.piel;
+        const ante = a.antebrazo === a.piel ? piel : a.antebrazo;
+        dibujo.colores(k, { piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
+          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: ante, blanco: '#ffffff', boca: '#4a1c1c', lengua: '#d4554a', delantal: '#fbfaf4',
+          bolso: a.bolsoC || '#7a4a25', sombra: '#3a3f5a', piernas: a.falda ? piel : a.pantalon, falda: a.pantalon, montura: a.montura || '#121014', metal: '#9aa3ad' });
       });
       this.grupo = dibujo.grupo;
       escena.add(this.grupo);

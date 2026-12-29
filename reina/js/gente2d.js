@@ -40,8 +40,8 @@ function texturas(at) {
   return lista;
 }
 
-export function crearGente2D(n) {
-  const atlas = construirAtlas();
+export function crearGente2D(n, estilo = 'familia') {
+  const atlas = construirAtlas(estilo);
   const TA = texturas(atlas.A), TB = texturas(atlas.B);
   const NR = 32;
   const pal = new THREE.DataTexture(new Float32Array(NR * n * 4), NR, n, THREE.RGBAFormat, THREE.FloatType);
@@ -155,7 +155,7 @@ export function crearGente2D(n) {
   const col = new THREE.Color();
   let cuenta = 0;
   return {
-    grupo, focal,
+    grupo, focal, estilo,
     colores(k, mapa) {
       REGIONES.forEach((nombre, j) => {
         col.set(nombre === 'vacio' ? '#121014' : mapa[nombre] || '#ff00ff');   // bordes sin región: tinta

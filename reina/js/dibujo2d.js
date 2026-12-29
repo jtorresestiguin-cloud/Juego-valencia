@@ -18,7 +18,11 @@ export const CAPAS_CABEZA = ['pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5
 // Orden de composición de las capas de cabeza (de abajo arriba).
 export const ORDEN_CABEZA = ['barba', 'hablar', 'parpado', 'ojos_cerrados', 'gafas', 'pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'gorra'];
 
-const LW = 1.9;  // grosor de la tinta (px)
+let LW = 1.9;  // grosor de la tinta (px)
+// Estilo de dibujo: 'familia' (piel natural, ojos ovalados, nariz pequeña, barbilla marcada) o 'amarillo'
+// (piel amarilla, ojos grandes que se tocan y hocico).
+let ESTILO = 'familia';
+const FAM = () => ESTILO === 'familia';
 
 // ------------------------------------------------------------------ pintor de doble lienzo
 class Pintor {
@@ -151,7 +155,7 @@ function brazo(pn, hx, hy, ang, codo, frente, lado, larga) {
   const L1 = 30, L2 = 33;
   const c = sum([hx, hy], dirA(ang, L1));
   const m = sum(c, dirA(ang + codo * (frente ? 0.3 : 1) * (frente ? lado : 1), L2));
-  pn.tubo(curva([[hx, hy + 4], c, m]), 7.4, larga ? 'camisa' : 'antebrazo');
+  pn.tubo(curva([[hx, hy + 4], c, m]), FAM() ? 8.8 : 7.4, larga ? 'camisa' : 'antebrazo');
   mano(pn, m[0], m[1], ang + codo * (frente ? 0.3 * lado : 1), frente, lado);
   // Manga acampanada con ribete
   const mg = sum([hx, hy], dirA(ang, 22));
@@ -242,6 +246,7 @@ function nariz(pn, v, cx, b) {
 
 // Cabeza completa sobre el cuello.
 function cabeza(pn, v, b, opc = {}) {
+  if (FAM()) return caraF(pn, v, b, opc);
   const cx = CX + [0, 3, 2, -2, 0][v];
   // cuello fino
   pn.tubo(linea2([[CX + [0, 2, 2, -1, 0][v], Y.cabB - 8 + b], [CX + [0, 2, 1, 0, 0][v], Y.hombro + 4 + b]]), 12.5, 'piel');
@@ -262,10 +267,129 @@ function cabeza(pn, v, b, opc = {}) {
   return cx;
 }
 
+
+// ------------------------------------------------------------------ cara estilo «familia»
+// Cabeza ovalada, ojos ovalados juntos, nariz pequeña, boca fina y barbilla redonda que asoma bajo la cara.
+const TF = 16;  // arriba de la cabeza
+const OJOS_F = [
+  [[-7.4, 30, 7, 9.6], [7.4, 30, 7, 9.6]],
+  [[5, 30, 6.4, 9.6], [17.5, 30, 5, 9.4]],
+  [[19, 30, 4.6, 9.4]],
+];
+const BOCA_F = [[0, 57, 11], [15, 57, 9], [22, 56, 5]];
+function cabezaF(v, cx, t) {
+  const pts = [
+    [[-24, 40], [-25, 18], [-14, 2], [0, 0], [14, 2], [25, 18], [24, 40], [21, 58], [13, 68], [0, 71], [-13, 68], [-21, 58]],
+    [[-24, 40], [-25, 16], [-12, 1], [4, 0], [18, 4], [25, 18], [26, 36], [27, 44], [24, 56], [16, 67], [2, 71], [-12, 68], [-21, 58]],
+    [[-24, 42], [-25, 18], [-12, 2], [4, 0], [18, 6], [24, 22], [25, 36], [26, 52], [20, 64], [6, 70], [-8, 68], [-18, 58]],
+    [[-24, 40], [-25, 18], [-14, 2], [0, 0], [14, 2], [25, 18], [25, 40], [23, 58], [14, 68], [0, 70], [-14, 66], [-22, 56]],
+    [[-24, 40], [-25, 18], [-14, 2], [0, 0], [14, 2], [25, 18], [24, 40], [21, 58], [13, 67], [0, 69], [-13, 67], [-21, 58]],
+  ][v];
+  return curva(pts.map(([x, y]) => [cx + x, t + y]), true);
+}
+function barbillaF(v, cx, t, chica) {
+  const k = chica ? 0.55 : 1;
+  const pts = [
+    [[-14, 62], [-15, 70], [-9, 78], [0, 80], [9, 78], [15, 70], [14, 62]],
+    [[-2, 62], [-1, 72], [8, 79], [19, 77], [26, 68], [24, 58]],
+    [[6, 62], [9, 74], [19, 80], [29, 74], [29, 62], [24, 54]],
+  ][v];
+  if (!pts) return null;
+  return curva(pts.map(([x, y]) => [cx + x, t + 62 + (y - 62) * k]), true);
+}
+const orejaF = (pn, v, cx, t) => {
+  const y = t + 38;
+  if (v === 0 || v === 4) { OREJA(pn, cx - 23, y, -1); OREJA(pn, cx + 23, y, 1); }
+  else if (v === 1) OREJA(pn, cx - 15, y, -1);
+  else if (v === 2) OREJA(pn, cx - 4, y, -1);
+  else OREJA(pn, cx + 20, y, 1);
+};
+function bocaF(pn, v, cx, t) {
+  const [x, y, w] = BOCA_F[v];
+  if (v === 0) pn.linea(curva([[cx + x - w, t + y - 1], [cx + x - w * 0.4, t + y + 1.6], [cx + x + w * 0.4, t + y + 1.6], [cx + x + w, t + y - 1]]), 1.8);
+  else if (v === 1) pn.linea(curva([[cx + x - w, t + y], [cx + x, t + y + 1.8], [cx + x + w, t + y - 1.5]]), 1.8);
+  else pn.linea(curva([[cx + x - w, t + y + 1], [cx + x + w, t + y - 0.5]]), 1.8);
+  // comisuras
+  if (v === 0) { pn.linea(curva([[cx + x - w - 1.5, t + y - 3], [cx + x - w, t + y - 1], [cx + x - w - 1, t + y + 1.5]]), 1.4); pn.linea(curva([[cx + x + w + 1.5, t + y - 3], [cx + x + w, t + y - 1], [cx + x + w + 1, t + y + 1.5]]), 1.4); }
+}
+function narizF(pn, v, cx, t) {
+  if (v === 0) pn.linea(curva([[cx - 2.5, t + 41], [cx - 4, t + 46], [cx, t + 48], [cx + 4, t + 46], [cx + 2.5, t + 41]]), 1.6);
+  else if (v === 1) pn.forma(curva([[cx + 18, t + 38], [cx + 26, t + 44], [cx + 25, t + 48], [cx + 18, t + 48]], true), 'piel', true, 1.7);
+  else if (v === 2) pn.forma(curva([[cx + 24, t + 36], [cx + 32, t + 43], [cx + 31, t + 47.5], [cx + 24, t + 48]], true), 'piel', true, 1.7);
+}
+function ojosF(pn, v, cx, t, modo = 'abiertos') {
+  const l = OJOS_F[v]; if (!l) return;
+  for (const [x, y, rx, ry] of l) {
+    const X = cx + x, Yy = t + y;
+    if (modo === 'abiertos') {
+      pn.forma(elipse(X, Yy, rx, ry), 'blanco', true, 1.7);
+      const dx = v === 0 ? (x < 0 ? 1.6 : -1.6) : 2.2;
+      pn.mancha(elipse(X + dx, Yy + 1, 1.7, 1.9));
+    } else if (modo === 'cerrados') {
+      pn.forma(elipse(X, Yy, rx, ry), 'piel', true, 1.7);
+      pn.linea(curva([[X - rx + 1, Yy + 1.5], [X, Yy + 4], [X + rx - 1, Yy + 1.5]]), 1.6);
+    } else {   // párpado a medias
+      const p = P(); p.ellipse(X, Yy, rx, ry, 0, Math.PI, Math.PI * 2); p.quadraticCurveTo(X, Yy - 2, X - rx, Yy); p.closePath();
+      pn.forma(p, 'piel', true, 1.6);
+    }
+  }
+}
+function caraF(pn, v, b, opc) {
+  const cx = CX + [0, 2, 1, -1, 0][v], t = TF + b;
+  pn.tubo(linea2([[CX + [0, 2, 1, -1, 0][v], t + 60], [CX + [0, 2, 1, 0, 0][v], Y.hombro + 4 + b]]), opc.mujer ? 13 : 16, 'piel');
+  if (v === 0 || v === 3 || v === 4) orejaF(pn, v, cx, t);
+  const ch = v <= 2 ? barbillaF(v, cx, t, opc.mujer) : null;
+  if (ch) pn.forma(ch, 'piel');
+  pn.forma(cabezaF(v, cx, t), 'piel');
+  if (v === 1 || v === 2) orejaF(pn, v, cx, t);
+  if (v <= 2) {
+    ojosF(pn, v, cx, t);
+    if (opc.parpado) ojosF(pn, v, cx, t, 'parpado');
+    narizF(pn, v, cx, t);
+    bocaF(pn, v, cx, t);
+    if (v === 0 && !opc.mujer) pn.linea(curva([[cx - 3, t + 75], [cx, t + 76.5], [cx + 3, t + 75]]), 1.3);   // hoyuelo
+  }
+  return cx;
+}
+function barbaF(pn, v, b) {
+  const cx = CX + [0, 2, 1, -1, 0][v], t = TF + b;
+  const pts = [
+    [[-24, 38], [-23, 52], [-17, 66], [-9, 79], [0, 82], [9, 79], [17, 66], [23, 52], [24, 38], [19, 47], [12, 51], [0, 50], [-12, 51], [-19, 47]],
+    [[-16, 40], [-15, 56], [-6, 71], [6, 80], [18, 79], [26, 69], [27, 56], [24, 50], [14, 51], [4, 49], [-6, 46]],
+    [[-6, 42], [-3, 58], [5, 72], [17, 81], [29, 75], [30, 60], [26, 51], [18, 50], [10, 46]],
+    [[16, 44], [24, 52], [22, 66], [12, 62]],
+  ][v];
+  if (!pts) return;
+  pn.forma(curva(pts.map(([x, y]) => [cx + x, t + y]), true), 'barba');
+  if (v <= 2) {
+    bocaF(pn, v, cx, t);
+    // bigote: línea sobre la boca
+    const [x, y, w] = BOCA_F[v];
+    pn.linea(curva([[cx + x - w * 0.8, t + y - 3], [cx + x, t + y - 5], [cx + x + w * 0.8, t + y - 3]]), 1.4);
+  }
+}
+function gafasF(pn, v, b) {
+  const cx = CX + [0, 2, 1, -1, 0][v], t = TF + b;
+  const l = OJOS_F[v];
+  if (l) for (const [x, y, rx, ry] of l) pn.linea(elipse(cx + x, t + y, rx + 2.2, ry + 1.6), 2.4);
+  if (v === 0) { pn.linea(linea2([[cx - 16.5, t + 28], [cx - 24, t + 30]]), 2.2); pn.linea(linea2([[cx + 16.5, t + 28], [cx + 24, t + 30]]), 2.2); }
+  else if (v === 1) pn.linea(linea2([[cx - 3.5, t + 29], [cx - 15, t + 34]]), 2.2);
+  else if (v === 2) pn.linea(linea2([[cx + 13, t + 29], [cx - 4, t + 35]]), 2.2);
+  else if (v === 3) pn.linea(linea2([[cx + 25, t + 29], [cx + 14, t + 35]]), 2.2);
+}
+function bocaAbiertaF(pn, v, b) {
+  if (v > 2) return;
+  const cx = CX + [0, 2, 1][v], t = TF + b, [x, y, w] = BOCA_F[v];
+  const X = cx + x, Yb = t + y;
+  pn.forma(curva([[X - w, Yb - 1], [X, Yb + 0.5], [X + w, Yb - 1], [X + w * 0.6, Yb + 6], [X, Yb + 8], [X - w * 0.6, Yb + 6]], true), 'boca');
+  pn.forma(curva([[X - w * 0.45, Yb + 5.5], [X, Yb + 3], [X + w * 0.45, Yb + 5.5], [X, Yb + 7.5]], true), 'lengua', false);
+}
+
 // ------------------------------------------------------------------ peinados y complementos de la cabeza
 function pelo(pn, estilo, v, b) {
   peinado(pn, estilo, v, b);
   // Las orejas quedan por delante del pelo corto (no con la melena).
+  if (estilo !== 2 && FAM()) { orejaF(pn, v, CX + [0, 2, 1, -1, 0][v], TF + b); return; }
   if (estilo !== 2) {
     const cx = CX + [0, 3, 2, -2, 0][v], yo = Y.ojo + 12 + b;
     if (v === 0 || v === 4) { OREJA(pn, cx - 26, yo, -1); OREJA(pn, cx + 26, yo, 1); }
@@ -297,6 +421,7 @@ function peinado(pn, estilo, v, b) {
     if (v === 0) { pn.forma(mechonF(cx - 26, -1), 'pelo'); pn.forma(mechonF(cx + 26, 1), 'pelo'); }
     else if (v === 1) pn.forma(curva([[cx - 27, yo - 20], [cx - 22, yo - 24], [cx - 16, yo - 19], [cx - 11, yo - 22], [cx - 10, yo - 8], [cx - 14, yo + 8], [cx - 22, yo + 14], [cx - 29, yo + 4]], true), 'pelo');
     else if (v === 2) pn.forma(curva([[cx - 28, yo - 18], [cx - 22, yo - 23], [cx - 15, yo - 18], [cx - 9, yo - 22], [cx - 2, yo - 16], [cx + 1, yo - 4], [cx - 4, yo + 8], [cx - 14, yo + 16], [cx - 25, yo + 18], [cx - 30, yo + 4]], true), 'pelo');
+    else if (FAM()) pn.forma(curva([[cx - 26, yo - 10], [cx - 18, yo - 13], [cx - 9, yo - 9], [cx, yo - 13], [cx + 9, yo - 9], [cx + 18, yo - 13], [cx + 26, yo - 10], [cx + 26, yo + 10], [cx, yo + 18], [cx - 26, yo + 10]], true), 'pelo');
     else pn.forma(curva([[cx - 29, yo - 18], [cx - 20, yo - 22], [cx - 10, yo - 17], [cx, yo - 22], [cx + 10, yo - 17], [cx + 20, yo - 22], [cx + 29, yo - 18], [cx + 29, yo + 10], [cx, yo + 20], [cx - 29, yo + 10]], true), 'pelo');
   } else if (estilo === 2) {   // melena hasta la mandíbula con flequillo
     let pts;
@@ -319,6 +444,7 @@ function peinado(pn, estilo, v, b) {
 }
 
 function barba(pn, v, b) {
+  if (FAM()) return barbaF(pn, v, b);
   const cx = CX + [0, 3, 2, -2, 0][v];
   if (v >= 3) {   // de espaldas solo asoma la mandíbula
     if (v === 3) pn.forma(curva([[cx + 20, Y.cabB - 26 + b], [cx + 27, Y.cabB - 16 + b], [cx + 24, Y.cabB - 4 + b], [cx + 17, Y.cabB - 8 + b]], true), 'barba');
@@ -338,6 +464,7 @@ function barba(pn, v, b) {
 }
 
 function gafas(pn, v, b) {
+  if (FAM()) return gafasF(pn, v, b);
   const cx = CX + [0, 3, 2, -2, 0][v], y = Y.ojo + b, r = 14;
   const aro = (x, rx) => { const p = elipse(x, y, rx, r); pn.linea(p, 2.4); };
   if (v === 0) { aro(cx - 12, r); aro(cx + 12, r); pn.linea(linea2([[cx - 26, y - 2], [cx - 29, y - 1]]), 2.2); pn.linea(linea2([[cx + 26, y - 2], [cx + 29, y - 1]]), 2.2); }
@@ -356,6 +483,7 @@ function gorra(pn, v, b) {
 }
 
 function bocaAbierta(pn, v, b) {
+  if (FAM()) return bocaAbiertaF(pn, v, b);
   if (v > 2) return;
   const cx = CX + [0, 3, 2][v], yb = Y.hocT + 23 + b;
   const x = v === 0 ? cx : v === 1 ? cx + 14 : cx + 24, w = v === 0 ? 14 : v === 1 ? 11 : 7;
@@ -420,7 +548,7 @@ function cuerpo(pn, tipo, v, n, opc = {}) {
       pn.forma(curva([[sx - 8, sy - 6], [sx + 4, sy - 10], [sx + 14, sy - 6], [sx + 12, sy + 8], [sx - 6, sy + 10]], true), 'camisa');
     } else brazo(pn, CX + 2 - giro * 6 * (v === 1 ? -1 : 1) * 0.3, Y.hombro + 3 + b, q.brazoC, q.codoC, false, -1, larga);
   }
-  cabeza(pn, v, b, opc);
+  cabeza(pn, v, b, { ...opc, mujer: tipo === 'mujer' });
   return q;
 }
 
@@ -489,7 +617,8 @@ function falda(pn, tipo, v, n) {
 
 // ------------------------------------------------------------------ atlas
 // Construye las texturas: cuerpos y capas de cuerpo (celdas W×H) y capas de cabeza (celdas W×CABEZA_H).
-export function construirAtlas() {
+export function construirAtlas(estilo = 'familia') {
+  ESTILO = estilo; LW = FAM() ? 2.2 : 1.9;
   const pn = new Pintor(W, H);
   const celdasA = (CUERPOS.length + CAPAS_CUERPO.length) * VISTAS * POSES;
   const colsA = 16, filasA = Math.ceil(celdasA / colsA);
@@ -516,9 +645,9 @@ export function construirAtlas() {
     else if (capa === 'barba') barba(pnB, v, b);
     else if (capa === 'gafas') gafas(pnB, v, b);
     else if (capa === 'gorra') gorra(pnB, v, b);
-    else if (capa === 'ojos_cerrados') ojos(pnB, v, CX + [0, 3, 2, -2, 0][v], b, true);
+    else if (capa === 'ojos_cerrados') { if (FAM()) ojosF(pnB, v, CX + [0, 2, 1, -1, 0][v], TF + b, 'cerrados'); else ojos(pnB, v, CX + [0, 3, 2, -2, 0][v], b, true); }
     else if (capa === 'hablar') bocaAbierta(pnB, v, b);
-    else if (capa === 'parpado') parpado(pnB, v, CX + [0, 3, 2, -2, 0][v], b);
+    else if (capa === 'parpado') { if (FAM()) ojosF(pnB, v, CX + [0, 2, 1, -1, 0][v], TF + b, 'parpado'); else parpado(pnB, v, CX + [0, 3, 2, -2, 0][v], b); }
     const i = ib++;
     pnB.leer(B.datos, B.w, (i % colsB) * W, Math.floor(i / colsB) * CABEZA_H);
   }

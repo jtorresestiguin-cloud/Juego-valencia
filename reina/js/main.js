@@ -146,7 +146,7 @@ async function arrancar() {
   const nGente = (calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40);
   const modelo = usar2d || params.has('piezas') ? null : await Promise.all([cargarPersona('modelos/persona.bin'), cargarPersona('modelos/persona_lejos.bin')])
     .catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
-  const dibujo = usar2d ? crearGente2D(nGente + mon2.puestos.length * 2 + 10) : null;
+  const dibujo = usar2d ? crearGente2D(nGente + mon2.puestos.length * 2 + 10, params.has('amarillo') ? 'amarillo' : 'familia') : null;
   const gente = new Gente(escena, zona, { modelo, dibujo, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
   mapa.puntos = () => misiones.puntos();
 
