@@ -23,6 +23,7 @@ export async function cargarPersona(url = 'modelos/persona.bin') {
   const region = new Uint8Array(buf, o, V); o += V;
   const grupo = new Uint8Array(buf, o, V); o += V;
   const contorno = new Uint8Array(buf, o, V); o += V;
+  const gordo8 = new Int8Array(buf, o, V * 3); o += V * 3;
   o += (4 - o % 4) % 4;
   const pos16 = new Uint16Array(buf.slice(o, o + V * F * 6)); o += V * F * 6;
   const nor8 = new Int8Array(buf, o, V * F * 3);
@@ -49,6 +50,7 @@ export async function cargarPersona(url = 'modelos/persona.bin') {
   g.setAttribute('region', new THREE.BufferAttribute(Float32Array.from(region), 1));
   g.setAttribute('grupo', new THREE.BufferAttribute(Float32Array.from(grupo), 1));
   g.setAttribute('contorno', new THREE.BufferAttribute(Float32Array.from(contorno), 1));
+  g.setAttribute('gordo', new THREE.BufferAttribute(Float32Array.from(gordo8, x => x / 1000), 3));
   return { cab, V, F, geo: g, texP, texN, clips: cab.clips, regiones: cab.regiones, grupos: cab.grupos };
 }
 
@@ -68,7 +70,8 @@ export function mallaGente(modelo, n) {
   const idx = int(a1.y).mul(modelo.V).add(int(vidN));
   const fila = idx.div(ANCHO);
   const celda = ivec2(idx.sub(fila.mul(ANCHO)), fila);
-  const pL = textureLoad(modelo.texP, celda).xyz;
+  // Complexión: desplazamiento de barriga horneado en Blender por el factor de cada instancia (negativo, delgado).
+  const pL = textureLoad(modelo.texP, celda).xyz.add(attribute('gordo', 'vec3').mul(a1.w));
   const nL = textureLoad(modelo.texN, celda).xyz.mul(2).sub(1);
   // Pieza visible si su bit está en la máscara de la instancia.
   const vis = mod(floor(a1.z.div(exp2(grp))), 2);
@@ -106,9 +109,9 @@ export function mallaGente(modelo, n) {
       }
       pal.needsUpdate = true;
     },
-    poner(k, x, y, z, yaw, escala, marco, mascara) {
+    poner(k, x, y, z, yaw, escala, marco, mascara, gordo = 0) {
       i0.array.set([x, y, z, yaw], k * 4);
-      i1.array.set([escala, marco, mascara, 0], k * 4);
+      i1.array.set([escala, marco, mascara, gordo], k * 4);
     },
     subir() { i0.needsUpdate = true; i1.needsUpdate = true; },
   };

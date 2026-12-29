@@ -20,9 +20,10 @@ ESC = bpy.context.scene
 
 # Ranuras de color (la paleta de cada personaje se elige en el juego) y grupos opcionales (bits).
 REG = {k: i for i, k in enumerate(['piel', 'camisa', 'ribete', 'pantalon', 'zapato', 'pelo', 'barba', 'gorra',
-                                     'antebrazo', 'blanco', 'negro', 'montura', 'delantal'])}
+                                     'antebrazo', 'blanco', 'negro', 'montura', 'delantal', 'bolso', 'lengua'])}
 GRP = {k: i for i, k in enumerate(['siempre', 'pelo0', 'pelo1', 'pelo2', 'pelo3', 'pelo4', 'pelo5', 'barba', 'gafas',
-                                     'gorra', 'falda', 'delantal', 'parpado', 'ribete', 'pantalon_largo'])}
+                                     'gorra', 'falda', 'delantal', 'parpado', 'ribete', 'pantalon_largo',
+                                     'boca', 'hablar', 'ojos_cerrados', 'bolso', 'camara'])}
 
 # Medidas (metros; Blender: z arriba, la cara mira a -y).
 CY, RH, SY = 1.71, 0.125, 1.42           # centro, radio y estirado vertical de la cabeza
@@ -139,10 +140,12 @@ def piel_mod(puntos, aristas, radios, niveles=1):
     return nuevo
 
 
-def caja(tam, c, biselado=0.0):
+def caja(tam, c, biselado=0.0, cortes=0):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
     bmesh.ops.scale(bm, verts=bm.verts, vec=tam)
+    if cortes:
+        bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=cortes, use_grid_fill=True)
     if biselado:
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=biselado, segments=3, affect='EDGES')
     bmesh.ops.translate(bm, verts=bm.verts, vec=c)
@@ -284,8 +287,14 @@ def regla_zapato(L, s):
 PIEZAS = []  # (malla, región, grupo, regla de pesos, contorno)
 
 
-def pieza(me, reg, regla, grp='siempre', contorno=True):
-    PIEZAS.append((me, REG[reg], GRP[grp], regla, contorno))
+def pieza(me, reg, regla, grp='siempre', contorno=True, barriga=False):
+    PIEZAS.append((me, REG[reg], GRP[grp], regla, contorno, barriga))
+
+
+def barriga(p):
+    """Desplazamiento para un cuerpo con barriga (factor 1; negativo, más delgado). Ejes de Blender."""
+    b = math.exp(-((p.z - 1.1) / 0.17) ** 2)
+    return Vector((p.x * 0.35 * b, p.y * (0.65 if p.y < 0 else 0.3) * b, 0))
 
 
 def modelar():
@@ -305,7 +314,13 @@ def modelar():
         pieza(esfera(0.013, (s * OX * 0.9, -OZ - OR * 0.95, OY - 0.008), (1, 0.5, 1), u=10, v=6), 'negro', 'cabeza', contorno=False)
         pieza(esfera(OR * 1.07, (s * OX, -OZ, OY), polar=(0, math.pi * 0.3), grueso=0.004, rot=(0.28, 0, 0)), 'piel', 'cabeza', 'parpado')
     # Boca: sonrisa de línea.
-    pieza(toro(0.04, 0.0065, (0, -0.148, CY - 0.105), eje='y', arco=math.pi * 0.8, rot=(0, -math.pi * 1.1, 0), u=16, v=5), 'negro', 'cabeza', contorno=False)
+    pieza(toro(0.04, 0.0065, (0, -0.148, CY - 0.105), eje='y', arco=math.pi * 0.8, rot=(0, -math.pi * 1.1, 0), u=16, v=5), 'negro', 'cabeza', 'boca', contorno=False)
+    # Boca abierta (al hablar): óvalo oscuro con lengua.
+    pieza(esfera(0.04, (0, -0.142, CY - 0.11), (1.1, 0.28, 0.72), u=16, v=8), 'negro', 'cabeza', 'hablar')
+    pieza(esfera(0.024, (0, -0.152, CY - 0.128), (1.1, 0.2, 0.45), u=12, v=6), 'lengua', 'cabeza', 'hablar', contorno=False)
+    # Ojos cerrados (parpadeo): párpado entero con su línea de contorno.
+    for s in (1, -1):
+        pieza(esfera(OR * 1.08, (s * OX, -OZ, OY), polar=(0, math.pi * 0.62), grueso=0.004, rot=(0.15, 0, 0)), 'piel', 'cabeza', 'ojos_cerrados')
 
     # Peinados (casquetes con grosor un poco por encima del cráneo).
     def casquete(a0, a1, inclina, extra=1.06):
@@ -343,7 +358,7 @@ def modelar():
     # Tronco redondeado: hombros caídos, pecho, algo de barriga. La camiseta cubre un poco la cadera.
     tronco = torno([(0.001, 0.88), (0.175, 0.88), (0.205, 0.93), (0.218, 1.03), (0.224, 1.14), (0.216, 1.25), (0.2, 1.33),
                     (0.172, 1.39), (0.128, 1.44), (0.07, 1.47), (0.001, 1.48)], seg=40, esc=(1, 0.64, 1))
-    pieza(tronco, 'camisa', regla_tronco)
+    pieza(tronco, 'camisa', regla_tronco, barriga=True)
     pieza(piel_mod([(-0.17, 0, 1.36), (0, 0, 1.38), (0.17, 0, 1.36)], [(0, 1), (1, 2)], [(0.078, 0.062), (0.06, 0.05), (0.078, 0.062)], 2), 'camisa', 'pecho')
     # Cuello en pico con ribete.
     for s in (1, -1):
@@ -352,7 +367,18 @@ def modelar():
         pieza(b, 'ribete', 'pecho', 'ribete')
     pieza(toro(0.064, 0.013, (0, 0, 1.455), u=20, v=6, esc=(1, 0.8, 1)), 'ribete', 'pecho', 'ribete')
     # Delantal.
-    pieza(caja((0.37, 0.02, 0.62), (0, -0.142, 1.02), 0.008), 'delantal', regla_tronco, 'delantal')
+    pieza(caja((0.37, 0.02, 0.62), (0, -0.15, 1.02), 0, 10), 'delantal', regla_tronco, 'delantal', barriga=True)
+    # Bolso en bandolera: correa cruzada y bolso al costado.
+    correa = toro(0.33, 0.011, (0, 0, 0), u=40, v=5, esc=(1, 0.5, 1))
+    correa.transform(Matrix.Translation((0.0, 0.0, 1.12)) @ Matrix.Rotation(0.9, 4, 'Y'))
+    pieza(correa, 'bolso', regla_tronco, 'bolso', barriga=True)
+    pieza(caja((0.06, 0.2, 0.16), (0.255, 0.0, 0.9), 0.02), 'bolso', 'cadera', 'bolso', barriga=True)
+    # Cámara de turista colgada del cuello.
+    pieza(toro(0.1, 0.007, (0, -0.03, 1.32), u=24, v=4, esc=(1, 0.75, 1.6)), 'negro', 'pecho', 'camara', contorno=False, barriga=True)
+    pieza(caja((0.13, 0.05, 0.08), (0, -0.165, 1.17), 0.012), 'negro', 'pecho', 'camara', barriga=True)
+    lente = torno([(0.001, 0.0), (0.03, 0.0), (0.03, 0.05), (0.022, 0.052), (0.001, 0.05)], seg=16)
+    lente.transform(Matrix.Translation((0, -0.19, 1.17)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    pieza(lente, 'montura', 'pecho', 'camara', barriga=True)
 
     for s, L in ((1, 'I'), (-1, 'D')):
         hom, cod, mun = espejo(HOMBRO, s), espejo(CODO, s), espejo(MUNECA, s)
@@ -394,16 +420,16 @@ def modelar():
         pieza(esfera(0.07, tob + Vector((0, -0.045, -0.045)), (1.0, 1.75, 0.62), u=20, v=12), 'zapato', regla_zapato(L, s))
 
     # Cadera (une las perneras) y falda.
-    pieza(esfera(0.206, (0, 0, 0.9), (1.0, 0.64, 0.42), u=28, v=14), 'pantalon', 'cadera')
+    pieza(esfera(0.206, (0, 0, 0.9), (1.0, 0.64, 0.42), u=28, v=14), 'pantalon', 'cadera', barriga=True)
     pieza(torno([(0.001, 0.98), (0.2, 0.98), (0.215, 0.9), (0.27, 0.72), (0.33, 0.5), (0.32, 0.48), (0.001, 0.48)], seg=36, esc=(1, 0.8, 1)),
-          'pantalon', 'cadera', 'falda')
+          'pantalon', 'cadera', 'falda', barriga=True)
 
 
 # ---------------------------------------------------------------- unir, pesar, animar y hornear
 def unir(esq):
     bm = bmesh.new()
-    reg, grp, cont, pesos = [], [], [], []
-    for me, r, g, regla, c in PIEZAS:
+    reg, grp, cont, pesos, gordo = [], [], [], [], []
+    for me, r, g, regla, c, bar in PIEZAS:
         ini = len(bm.verts)
         bm.from_mesh(me)
         bm.verts.ensure_lookup_table()
@@ -412,11 +438,12 @@ def unir(esq):
             grp.append(g)
             cont.append(1 if c else 0)
             pesos.append(pesos_de(regla, v.co.copy()))
+            gordo.append(barriga(v.co) if bar else Vector())
     bmesh.ops.triangulate(bm, faces=bm.faces)
     if '--detalle' in sys.argv:
         import collections
         cuenta = collections.Counter()
-        for me_, r, g, regla, c in PIEZAS:
+        for me_, r, g, regla, c, _ in PIEZAS:
             cuenta[(list(REG)[r], list(GRP)[g])] += sum(len(p.vertices) - 2 for p in me_.polygons)
         for k, n in cuenta.most_common(): print(k, n)
     me = bpy.data.meshes.new('persona')
@@ -433,7 +460,7 @@ def unir(esq):
     mod = ob.modifiers.new('esq', 'ARMATURE')
     mod.object = esq
     ob.parent = esq
-    return ob, reg, grp, cont
+    return ob, reg, grp, cont, gordo
 
 
 def girar(pb, eje, ang):
@@ -512,10 +539,11 @@ def pose_saludo(P, f, n):
     a = 2 * math.pi * f / n
     reposo(ESQ)
     pose_base(P)
-    girar(P['brazoD'], Y, 1.0)
-    girar(P['brazoD'], X, -2.15)
-    girar(P['antebrazoD'], Y, 0.25 + 0.5 * math.sin(a))
-    girar(P['antebrazoD'], X, -0.35)
+    # Brazo derecho arriba por el costado y la mano moviéndose de lado a lado junto a la cabeza.
+    girar(P['brazoD'], Y, 2.25)
+    girar(P['brazoD'], X, -0.25)
+    girar(P['antebrazoD'], Y, 0.4 + 0.3 * math.sin(a))
+    girar(P['manoD'], Y, 0.2 * math.sin(a))
     girar(P['cabeza'], Y, 0.1)
     girar(P['pecho'], Y, -0.04)
 
@@ -539,7 +567,7 @@ def main():
     global ESQ
     ESQ = crear_esqueleto()
     modelar()
-    ob, reg, grp, cont = unir(ESQ)
+    ob, reg, grp, cont, gordo = unir(ESQ)
     P = ESQ.pose.bones
     me0 = ob.data
     V = len(me0.vertices)
@@ -568,6 +596,8 @@ def main():
     cuerpo = bytearray()
     cuerpo += struct.pack('<%dI' % len(tris), *tris)
     cuerpo += bytes(reg) + bytes(grp) + bytes(cont)
+    for d in gordo:   # a ejes de three, en milímetros
+        cuerpo += struct.pack('<3b', *[max(-127, min(127, int(round(c * 1000)))) for c in (d.x, d.z, -d.y)])
     while len(cuerpo) % 4:
         cuerpo += b'\0'
     for pos, nor in marcos:

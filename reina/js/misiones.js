@@ -9,7 +9,7 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export const MISIONES = [
   {
     id: 'paella', titulo: 'La paella de la tia Pepa', quien: 'Tia Pepa', lugar: [8, -14], yaw: Math.PI,
-    aspecto: { piel: '#ffd90f', pelo: '#d8d8d8', estilo: 3, camisa: '#d64541', pantalon: '#2d4a7a', falda: true, delantal: true, gorra: false, gafas: true, montura: '#b08d57', barba: false, ribete: null, mangaLarga: false, antebrazo: '#ffd90f', parpado: true, labios: '#c4566a', escala: 0.92, mayor: true },
+    aspecto: { piel: '#ffd90f', pelo: '#d8d8d8', estilo: 3, camisa: '#d64541', pantalon: '#2d4a7a', falda: true, delantal: true, gorra: false, gafas: true, montura: '#b08d57', barba: false, ribete: null, mangaLarga: false, antebrazo: '#ffd90f', parpado: true, labios: '#c4566a', escala: 0.92, mayor: true, gordo: 0.75, bolso: false, camara: false },
     intro: '¡Bon dia! Hoy viene toda la familia a comer y me falta todo para la paella. ¿Me haces la compra en el Mercat Central? Apunta bien: pollo, conejo, bajoqueta y garrofó, tomate, azafrán y arroz bomba. ¡Y nada de chorizo, eh!',
     pista: 'El Mercat Central está al oeste, pasada la Plaça Redona: sigue el punto amarillo del mapa.',
     pide: [['pollastre', 'Pollo para paella'], ['conill', 'Conejo'], ['bajoqueta', 'Bajoqueta y garrofó'], ['tomaques', 'Tomates'], ['safra', 'Azafrán'], ['arros', 'Arroz bomba']],
@@ -19,7 +19,7 @@ export const MISIONES = [
   },
   {
     id: 'turista', titulo: 'Un turista despistado', quien: 'Hans, el turista', lugar: [-16, -508], yaw: 0,
-    aspecto: { piel: '#ffd90f', pelo: '#e8c46a', estilo: 0, camisa: '#ff8a3d', pantalon: '#c7b28a', falda: false, gorra: true, gorraC: '#2f86c4', barba: true, gafas: false, ribete: null, mangaLarga: false, antebrazo: '#ffd90f', barbaC: '#c9a35a', escala: 1.06 },
+    aspecto: { piel: '#ffd90f', pelo: '#e8c46a', estilo: 0, camisa: '#ff8a3d', pantalon: '#c7b28a', falda: false, gorra: true, gorraC: '#2f86c4', barba: true, gafas: false, ribete: null, mangaLarga: false, antebrazo: '#ffd90f', barbaC: '#c9a35a', escala: 1.06, gordo: 0.55, camara: true, bolso: false },
     intro: 'Hello! Perdona, ¿hablas español? Un poquito yo también. Me he perdido y el móvil se ha quedado sin batería. ¿Me consigues un mapa de Ciutat Vella? En las librerías los venden. ¡Y una horchata, por favor, que hace mucho calor!',
     pista: 'Busca una librería para el mapa y una horchatería (o el puesto de horchata del Mercat).',
     pide: [['mapa', 'Mapa de Ciutat Vella'], ['orxata', 'Horchata']],
@@ -28,7 +28,7 @@ export const MISIONES = [
   },
   {
     id: 'ruta', titulo: 'La ruta de los monumentos', quien: 'Lola, la guía', lugar: [36, -208], yaw: Math.PI / 2,
-    aspecto: { piel: '#b5764a', pelo: '#2b1d14', estilo: 2, camisa: '#3aa36a', pantalon: '#1f2f55', falda: false, gorra: false, barba: false, gafas: true, montura: '#24222a', ribete: '#f6f1e4', mangaLarga: false, antebrazo: '#b5764a', labios: '#c4566a', escala: 0.97 },
+    aspecto: { piel: '#b5764a', pelo: '#2b1d14', estilo: 2, camisa: '#3aa36a', pantalon: '#1f2f55', falda: false, gorra: false, barba: false, gafas: true, montura: '#24222a', ribete: '#f6f1e4', mangaLarga: false, antebrazo: '#b5764a', labios: '#c4566a', escala: 0.97, gordo: -0.2, bolso: true, bolsoC: '#c0392b', camara: false },
     intro: 'Soy guía turística y estoy preparando una ruta nueva por Ciutat Vella. ¿Me ayudas a probarla? Pasa por el Micalet, la Llotja, el Mercat Central, la Plaça Redona y las Torres de Serranos, y vuelve a contarme qué tal.',
     pista: 'Los sitios que te faltan están marcados en amarillo en el mapa (tecla M).',
     visitas: [['Micalet', 15.7, -102.5, 16], ['Llotja de la Seda', -227, 2, 30], ['Mercat Central', -280, 102, 50], ['Plaça Redona', -68, 91, 14], ['Torres de Serranos', -19, -530, 26]],

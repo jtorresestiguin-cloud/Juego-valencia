@@ -131,6 +131,8 @@ export function aspectoAzar(r, extra = {}) {
     barba: !mujer && !nino && r() < 0.45, gafas: r() < (mayor ? 0.65 : 0.3), montura: '#121014',
     parpado: r() < 0.35, ribete: r() < 0.35 ? p(['#1c1b22', '#1c1b22', '#f6f1e4', '#e8402f']) : null,
     mangaLarga: r() < 0.2,
+    gordo: nino ? 0 : r() < 0.3 ? 0.35 + r() * 0.65 : r() < 0.25 ? -0.3 - r() * 0.15 : 0,
+    bolso: r() < (mujer ? 0.35 : 0.07), bolsoC: p(['#7a4a25', '#2b2b33', '#c0392b', '#d9b26a', '#2a6f5e']), camara: r() < 0.04,
     escala: nino ? 0.62 + r() * 0.08 : (mujer ? 0.93 : 0.98) + r() * 0.08, mayor,
   };
   a.barbaC = a.pelo;
@@ -200,6 +202,7 @@ export class Gente {
     if (modelo) {
       // Personaje de Blender: una sola malla instanciada con poses horneadas.
       this.modelo = modelo;
+      this.bits = { boca: 2 ** modelo.grupos.indexOf('boca'), hablar: 2 ** modelo.grupos.indexOf('hablar'), cerrados: 2 ** modelo.grupos.indexOf('ojos_cerrados'), parpado: 2 ** modelo.grupos.indexOf('parpado') };
       this.vat = mallaGente(modelo, this.personas.length);
       const bit = n => 2 ** modelo.grupos.indexOf(n);
       this.personas.forEach((p, k) => {
@@ -212,9 +215,11 @@ export class Gente {
         if (a.delantal) m += bit('delantal');
         if (a.parpado) m += bit('parpado');
         if (a.ribete) m += bit('ribete');
+        if (a.bolso) m += bit('bolso');
+        if (a.camara) m += bit('camara');
         p.mascara = m;
         const c = { piel: a.piel, camisa: a.camisa, ribete: a.ribete || a.camisa, pantalon: a.pantalon, zapato: a.zapato, pelo: a.pelo,
-          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: a.antebrazo, blanco: '#ffffff', negro: '#121014', montura: a.montura || '#121014', delantal: '#fbfaf4' };
+          barba: a.barbaC || a.pelo, gorra: a.gorraC, antebrazo: a.antebrazo, blanco: '#ffffff', negro: '#121014', montura: a.montura || '#121014', delantal: '#fbfaf4', bolso: a.bolsoC || '#7a4a25', lengua: '#c4453c' };
         this.vat.colores(k, modelo.regiones.map(r => c[r] || '#ff00ff'));
       });
       this.grupo = this.vat.grupo;
@@ -314,7 +319,14 @@ export class Gente {
     else if (p.tipo === 'cliente') { clip = C.mostrador; f = Math.floor((this.t + i * 0.5) * 3); }
     else { clip = C.quieto; f = Math.floor((this.t + i * 0.41) * 6); }
     const marco = clip[0] + ((f % clip[1]) + clip[1]) % clip[1];
-    this.vat.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, marco, p.mascara);
+    // Cara viva: parpadeo de vez en cuando y boca que se mueve al hablar con el jugador.
+    const B = this.bits;
+    let m = p.mascara;
+    const ciclo = 3.2 + (i % 7) * 0.45;
+    if ((this.t + i * 1.37) % ciclo < 0.13) { m += B.cerrados; if (p.a.parpado) m -= B.parpado; }
+    const habla = (p.tipo === 'vendedor' || p.tipo === 'npc') && p.saluda && Math.floor(this.t * 7 + i) % 3 !== 0 && Math.floor(this.t * 1.3 + i) % 4 !== 3;
+    m += habla ? B.hablar : B.boca;
+    this.vat.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, marco, m, p.a.gordo || 0);
   }
 
   esqueleto(i, p, anda) {
