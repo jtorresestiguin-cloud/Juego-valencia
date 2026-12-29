@@ -120,6 +120,11 @@ const PIEZAS = [
   ['falda', 'cuerpo', 'pantalon', a => a.falda], ['delantal', 'cuerpo', '#fbfaf4', a => a.delantal],
 ];
 
+// El personaje de la ilustración de referencia (camiseta blanca con ribete negro, pantalón oliva, gafas
+// redondas, barba castaña y coronilla despejada; sin escudos ni marcas).
+export const REFERENCIA = { piel: AMARILLO, camisa: '#f7f7f4', ribete: '#1c1b22', pantalon: '#4b5d2a', estilo: 1, pelo: '#8f8a86', barba: true, barbaC: '#5a3c26',
+  gafas: true, parpado: true, mangaLarga: false, zapato: '#2b2b33', gorra: false, falda: false, delantal: false, bolso: false, camara: false, gordo: 0.15, escala: 1 };
+
 export function aspectoAzar(r, extra = {}) {
   const p = a => a[Math.floor(r() * a.length)];
   const mayor = r() < 0.16, nino = !mayor && r() < 0.1;
@@ -138,7 +143,7 @@ export function aspectoAzar(r, extra = {}) {
   a.barbaC = a.pelo;
   // Como la ilustración de referencia: camiseta blanca con ribete negro, pantalón verde oliva, gafas
   // redondas, barba castaña y coronilla despejada (sin escudos ni marcas).
-  if (!mujer && !nino && r() < 0.18) Object.assign(a, { camisa: '#f7f7f4', ribete: '#1c1b22', pantalon: '#4b5d2a', estilo: 1, pelo: '#8f8a86', barba: true, barbaC: '#3a2a1e', gafas: true, parpado: true, mangaLarga: false, zapato: '#2b2b33' });
+  if (!mujer && !nino && r() < 0.18) Object.assign(a, REFERENCIA);
   Object.assign(a, extra);
   if (extra.pelo && !extra.barbaC) a.barbaC = a.pelo;
   if (!('antebrazo' in extra)) a.antebrazo = a.mangaLarga ? a.camisa : a.piel;
@@ -201,9 +206,10 @@ export class Gente {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
     if (modelo) {
       // Personaje de Blender: una sola malla instanciada con poses horneadas.
+      this.vat = mallaGente(Array.isArray(modelo) ? modelo : [modelo], this.personas.length);
+      modelo = Array.isArray(modelo) ? modelo[0] : modelo;
       this.modelo = modelo;
       this.bits = { boca: 2 ** modelo.grupos.indexOf('boca'), hablar: 2 ** modelo.grupos.indexOf('hablar'), cerrados: 2 ** modelo.grupos.indexOf('ojos_cerrados'), parpado: 2 ** modelo.grupos.indexOf('parpado') };
-      this.vat = mallaGente(modelo, this.personas.length);
       const bit = n => 2 ** modelo.grupos.indexOf(n);
       this.personas.forEach((p, k) => {
         const a = p.a;
@@ -265,12 +271,14 @@ export class Gente {
     this.t += dt;
     const tic = Math.floor(this.t * 12); this.paso12 = tic !== this.tic; this.tic = tic;
     const jx = jugador.pos.x, jz = jugador.pos.z;
+    this._jx = jx; this._jz = jz;
+    if (this.vat) this.vat.empezar();
     for (let i = 0; i < this.personas.length; i++) {
       const p = this.personas[i];
       let anda = 0;
       if (p.tipo === 'paseante') {
         if (!p.viva || Math.hypot(p.x - jx, p.z - jz) > 140) this.aparecer(p, jx, jz, p.viva ? 45 : 8, p.viva ? 110 : 100);
-        if (!p.viva) { if (this.vat) this.vat.poner(i, 0, -50, 0, 0, 0, 0, 0); continue; }
+        if (!p.viva) continue;
         const dx = p.B.x - p.A.x, dz = p.B.z - p.A.z, L = Math.hypot(dx, dz) || 1;
         const ux = dx / L, uz = dz / L;
         // Si el jugador está justo delante, se para un momento.
@@ -326,7 +334,10 @@ export class Gente {
     if ((this.t + i * 1.37) % ciclo < 0.13) { m += B.cerrados; if (p.a.parpado) m -= B.parpado; }
     const habla = (p.tipo === 'vendedor' || p.tipo === 'npc') && p.saluda && Math.floor(this.t * 7 + i) % 3 !== 0 && Math.floor(this.t * 1.3 + i) % 4 !== 3;
     m += habla ? B.hablar : B.boca;
-    this.vat.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, marco, m, p.a.gordo || 0);
+    // Detalle según la distancia al jugador: de cerca el modelo completo, de lejos el ligero.
+    const d = Math.hypot(p.x - this._jx, p.z - this._jz);
+    if (d > 160) return;
+    this.vat.poner(i, p.x, 0, p.z, p.yaw, p.a.escala, marco, m, p.a.gordo || 0, d < 16 ? 0 : 1);
   }
 
   esqueleto(i, p, anda) {

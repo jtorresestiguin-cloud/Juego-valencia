@@ -140,7 +140,8 @@ async function arrancar() {
   // Misiones y gente: paseantes por las calles reales, vendedores del Mercat y personajes con encargos.
   progreso('Paseantes y vendedores', 0.86);
   const misiones = new Misiones(escena, tiendas, buscarLibre);
-  const modelo = params.has('piezas') ? null : await cargarPersona().catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
+  const modelo = params.has('piezas') ? null : await Promise.all([cargarPersona('modelos/persona.bin'), cargarPersona('modelos/persona_lejos.bin')])
+    .catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
   const gente = new Gente(escena, zona, { modelo, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
   mapa.puntos = () => misiones.puntos();
 

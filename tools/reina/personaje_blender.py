@@ -15,6 +15,12 @@ import bpy, bmesh
 from mathutils import Vector, Matrix, Quaternion, Euler
 
 SALIDA = sys.argv[-1] if sys.argv[-1].endswith('.bin') else 'persona.bin'
+# Calidad de malla: 1 = cerca (detalle completo); con --q=0.4 sale la versión ligera para la gente lejana.
+Q = next((float(a[4:]) for a in sys.argv if a.startswith('--q=')), 1.0)
+
+
+def q(n, minimo):
+    return max(minimo, int(round(n * Q)))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 ESC = bpy.context.scene
 
@@ -50,6 +56,7 @@ def bm_malla(bm):
 
 def esfera(r, c, esc=(1, 1, 1), u=18, v=10, polar=None, grueso=0.0, rot=None):
     """Esfera (o casquete entre dos ángulos polares desde arriba, con grosor)."""
+    u, v = q(u, 6), q(v, 4)
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
     if polar:
@@ -68,6 +75,7 @@ def esfera(r, c, esc=(1, 1, 1), u=18, v=10, polar=None, grueso=0.0, rot=None):
 
 def torno(perfil, seg=32, esc=(1, 1, 1), c=(0, 0, 0)):
     """Superficie de revolución alrededor de z a partir de pares (radio, z); cerrada arriba y abajo."""
+    seg = q(seg, 8)
     bm = bmesh.new()
     anillos = []
     for r, z in perfil:
@@ -90,6 +98,7 @@ def torno(perfil, seg=32, esc=(1, 1, 1), c=(0, 0, 0)):
 
 
 def toro(R, r, c, eje='z', arco=2 * math.pi, rot=None, u=28, v=8, esc=(1, 1, 1)):
+    u, v = q(u, 6), q(v, 4)
     bm = bmesh.new()
     cerrado = arco >= 2 * math.pi - 1e-6
     n = u if cerrado else u + 1
@@ -122,6 +131,8 @@ def toro(R, r, c, eje='z', arco=2 * math.pi, rot=None, u=28, v=8, esc=(1, 1, 1))
 
 def piel_mod(puntos, aristas, radios, niveles=1):
     """Tubos orgánicos: modificador «Skin» sobre un esqueleto de puntos + subdivisión, ya aplicado."""
+    if Q < 0.75:
+        niveles = max(1, niveles - 1)
     me = bpy.data.meshes.new('s')
     me.from_pydata([tuple(p) for p in puntos], aristas, [])
     ob = bpy.data.objects.new('s', me)
@@ -153,6 +164,7 @@ def caja(tam, c, biselado=0.0, cortes=0):
 
 
 def cono(r0, r1, h, c, rot=(0, 0, 0), seg=10):
+    seg = q(seg, 5)
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r0, radius2=r1, depth=h)
     bmesh.ops.rotate(bm, verts=bm.verts, matrix=Euler(rot).to_matrix())
@@ -297,60 +309,124 @@ def barriga(p):
     return Vector((p.x * 0.35 * b, p.y * (0.65 if p.y < 0 else 0.3) * b, 0))
 
 
+PROF = 0.96                                   # el cráneo es un poco menos hondo que ancho
+HOC_R, HOC_C, HOC_E = 0.09, (0, -0.058, CY - 0.105), (1.24, 1.0, 0.88)
+
+
+def craneo_r(z):
+    t = min(1.0, abs(z - CY) / (RH * SY))
+    return RH * (1 - t ** 2.6) ** (1 / 2.6)
+
+
+def sobre_craneo(th, z, d=0.0):
+    """Punto de la superficie del cráneo (th = 0 delante, en -y) separado d hacia fuera desde el centro."""
+    r = craneo_r(z)
+    p = Vector((r * math.sin(th), -r * PROF * math.cos(th), z - CY))
+    n = p.length or 1
+    return Vector((0, 0, CY)) + p * ((n + d) / n)
+
+
+def mechon(zlo, zhi, th0, th1, alrededor=True, d=0.006, grueso=0.012, nu=44, nv=9, punta='centro'):
+    """Capa de pelo sobre el cráneo entre dos alturas que dependen del ángulo, con grosor y bordes lisos."""
+    nu, nv = q(nu, 12), q(nv, 3)
+    bm = bmesh.new()
+    filas = []
+    n = nu if alrededor else nu + 1
+    for i in range(n):
+        th = th0 + (th1 - th0) * i / nu
+        lo, hi = zlo(th), zhi(th)
+        if not alrededor:   # puntas afiladas en los extremos (patillas), sin cortes rectos
+            w = ss(0.0, 0.22, i / nu) * ss(0.0, 0.22, 1 - i / nu)
+            w = 0.12 + 0.88 * w
+            m = (lo + hi) / 2 if punta == 'centro' else (hi if punta == 'arriba' else lo)
+            lo, hi = m + (lo - m) * w, m + (hi - m) * w
+        fila = []
+        for j in range(nv + 1):
+            z = lo + (hi - lo) * j / nv
+            dd = d(th, z) if callable(d) else d
+            fila.append(bm.verts.new(sobre_craneo(th, z, dd)))
+        filas.append(fila)
+    for i in range(n if alrededor else n - 1):
+        A, B = filas[i], filas[(i + 1) % n]
+        for j in range(nv):
+            bm.faces.new((A[j], B[j], B[j + 1], A[j + 1]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Que las normales miren hacia fuera del cráneo antes de dar grosor.
+    f0 = bm.faces[0] if hasattr(bm.faces, '__getitem__') else None
+    bm.faces.ensure_lookup_table()
+    f0 = bm.faces[len(bm.faces) // 2]
+    if f0.normal.dot(f0.calc_center_median() - Vector((0, 0, CY))) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=-grueso)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm_malla(bm)
+
+
 def modelar():
-    # Cabeza alta y redonda (más ancha abajo), hocico, nariz, orejas y cuello largo.
-    pieza(torno([(0.001, CY - RH * SY * 1.0), (0.07, CY - RH * SY * 0.97), (0.112, CY - RH * SY * 0.82), (0.126, CY - RH * SY * 0.5),
-                 (0.127, CY), (0.124, CY + RH * SY * 0.5), (0.112, CY + RH * SY * 0.78), (0.08, CY + RH * SY * 0.95), (0.001, CY + RH * SY)],
-                seg=32, esc=(1, 0.96, 1)), 'piel', 'cabeza')
-    pieza(esfera(0.088, (0, -0.06, CY - 0.1), (1.22, 1.0, 0.9)), 'piel', 'cabeza')            # hocico
-    nariz = piel_mod([(0, -0.12, CY - 0.0), (0, -0.2, CY - 0.025)], [(0, 1)], [0.026, 0.024], 2)
+    # Cabeza alta de lados casi rectos y cúpula redonda (superelipse), lisa: muchos anillos y segmentos.
+    perfil = []
+    K = q(24, 10)
+    for k in range(K + 1):
+        t = -1 + 2 * k / K
+        z = CY + t * RH * SY
+        perfil.append((max(0.001, craneo_r(z)), z))
+    pieza(torno(perfil, seg=48, esc=(1, PROF, 1)), 'piel', 'cabeza')
+    # Hocico ancho y saliente (la parte baja de la cara), nariz alargada que cae un poco, orejas en «C».
+    pieza(esfera(HOC_R, HOC_C, HOC_E, u=36, v=22), 'piel', 'cabeza')
+    nariz = piel_mod([(0, -0.115, CY + 0.005), (0, -0.165, CY - 0.008), (0, -0.205, CY - 0.03)], [(0, 1), (1, 2)], [0.027, 0.026, 0.026], 2)
     pieza(nariz, 'piel', 'cabeza')
     for s in (1, -1):
-        pieza(toro(0.03, 0.012, (s * (RH + 0.004), 0.0, CY - 0.02), eje='x', arco=math.pi * 1.5, rot=(0, 0, 0), u=14, v=6), 'piel', 'cabeza')
-    pieza(torno([(0.05, 1.36), (0.052, 1.46), (0.05, 1.6)], seg=16), 'piel', regla_cuello)
-    # Ojos saltones que se tocan, pupila de punto y párpado opcional.
+        pieza(toro(0.032, 0.012, (s * (RH + 0.002), 0.004, CY - 0.025), eje='x', arco=math.pi * 1.55, rot=(0.5, 0, 0), u=22, v=8), 'piel', 'cabeza')
+    pieza(torno([(0.044, 1.36), (0.043, 1.46), (0.046, 1.6)], seg=24), 'piel', regla_cuello)
+    # Ojos grandes y saltones que se tocan, pupila de punto y párpado opcional.
     for s in (1, -1):
-        pieza(esfera(OR, (s * OX, -OZ, OY), u=22, v=14), 'blanco', 'cabeza')
-        pieza(esfera(0.013, (s * OX * 0.9, -OZ - OR * 0.95, OY - 0.008), (1, 0.5, 1), u=10, v=6), 'negro', 'cabeza', contorno=False)
-        pieza(esfera(OR * 1.07, (s * OX, -OZ, OY), polar=(0, math.pi * 0.3), grueso=0.004, rot=(0.28, 0, 0)), 'piel', 'cabeza', 'parpado')
-    # Boca: sonrisa de línea.
-    pieza(toro(0.04, 0.0065, (0, -0.148, CY - 0.105), eje='y', arco=math.pi * 0.8, rot=(0, -math.pi * 1.1, 0), u=16, v=5), 'negro', 'cabeza', 'boca', contorno=False)
+        pieza(esfera(OR, (s * OX, -OZ, OY), u=32, v=20), 'blanco', 'cabeza')
+        pieza(esfera(0.012, (s * OX * 0.85, -OZ - OR * 0.96, OY - 0.006), (1, 0.45, 1), u=12, v=8), 'negro', 'cabeza', contorno=False)
+        pieza(esfera(OR * 1.06, (s * OX, -OZ, OY), polar=(0, math.pi * 0.3), grueso=0.004, rot=(0.28, 0, 0), u=32, v=16), 'piel', 'cabeza', 'parpado')
+    # Boca: línea de sonrisa sobre el hocico (un pelo por delante, para que también se vea sobre la barba).
+    yb = HOC_C[1] - HOC_R * HOC_E[1] * 0.97 - 0.004
+    pieza(toro(0.045, 0.0055, (0, yb, CY - 0.118), eje='y', arco=math.pi * 0.7, rot=(0, -math.pi * 1.15, 0), u=20, v=5), 'negro', 'cabeza', 'boca', contorno=False)
     # Boca abierta (al hablar): óvalo oscuro con lengua.
-    pieza(esfera(0.04, (0, -0.142, CY - 0.11), (1.1, 0.28, 0.72), u=16, v=8), 'negro', 'cabeza', 'hablar')
-    pieza(esfera(0.024, (0, -0.152, CY - 0.128), (1.1, 0.2, 0.45), u=12, v=6), 'lengua', 'cabeza', 'hablar', contorno=False)
+    pieza(esfera(0.042, (0, yb + 0.005, CY - 0.122), (1.1, 0.28, 0.7), u=20, v=10), 'negro', 'cabeza', 'hablar')
+    pieza(esfera(0.025, (0, yb - 0.004, CY - 0.138), (1.1, 0.2, 0.42), u=14, v=6), 'lengua', 'cabeza', 'hablar', contorno=False)
     # Ojos cerrados (parpadeo): párpado entero con su línea de contorno.
     for s in (1, -1):
-        pieza(esfera(OR * 1.08, (s * OX, -OZ, OY), polar=(0, math.pi * 0.62), grueso=0.004, rot=(0.15, 0, 0)), 'piel', 'cabeza', 'ojos_cerrados')
+        pieza(esfera(OR * 1.07, (s * OX, -OZ, OY), polar=(0, math.pi * 0.62), grueso=0.004, rot=(0.15, 0, 0), u=32, v=16), 'piel', 'cabeza', 'ojos_cerrados')
 
-    # Peinados (casquetes con grosor un poco por encima del cráneo).
-    def casquete(a0, a1, inclina, extra=1.06):
-        return esfera(RH * extra, (0, 0.006, CY), (1, 0.98, SY), polar=(a0, a1), grueso=0.012, rot=(-inclina, 0, 0), u=22, v=12)
-    pieza(casquete(0, math.pi * 0.52, 0.35), 'pelo', 'cabeza', 'pelo0')
-    pieza(casquete(math.pi * 0.3, math.pi * 0.62, 0.75, 1.05), 'pelo', 'cabeza', 'pelo1')
-    pieza(casquete(0, math.pi * 0.5, 0.3), 'pelo', 'cabeza', 'pelo2')
-    pieza(piel_mod([(0, 0.06, CY + 0.12), (0, 0.11, CY - 0.02), (0, 0.1, CY - 0.17)], [(0, 1), (1, 2)], [(0.1, 0.06), (0.135, 0.07), (0.12, 0.05)], 2), 'pelo', 'cabeza', 'pelo2')
-    pieza(casquete(0, math.pi * 0.5, 0.3), 'pelo', 'cabeza', 'pelo3')
-    pieza(esfera(0.066, (0, 0.05, CY + RH * SY + 0.02)), 'pelo', 'cabeza', 'pelo3')
-    pieza(casquete(0, math.pi * 0.45, 0.4), 'pelo', 'cabeza', 'pelo4')
+    # Peinados: mechones que siguen la superficie del cráneo, con bordes limpios y grosor.
+    arriba = CY + RH * SY * 0.999
+    frente = lambda th: max(0.0, math.cos(th)) ** 2
+    pieza(mechon(lambda th: CY - 0.075 + 0.17 * frente(th), lambda th: arriba, -math.pi, math.pi), 'pelo', 'cabeza', 'pelo0')
+    # Calvo por arriba: corona de pelo por los lados y la nuca, de sien a sien, con borde algo ondulado.
+    pieza(mechon(lambda th: CY - 0.11 + 0.07 * max(0.0, math.cos(th) + 0.5),
+                 lambda th: CY + 0.075 - 0.025 * max(0.0, math.cos(th) + 0.5) + 0.006 * math.sin(th * 13),
+                 math.pi * 0.36, math.pi * 1.64, alrededor=False, d=0.003, grueso=0.008, punta='arriba'), 'pelo', 'cabeza', 'pelo1')
+    pieza(mechon(lambda th: CY - 0.2 + 0.27 * frente(th), lambda th: arriba, -math.pi, math.pi, d=lambda th, z: 0.006 + 0.03 * max(0.0, -math.cos(th)) * ss(CY + 0.15, CY - 0.05, z)),
+          'pelo', 'cabeza', 'pelo2')
+    pieza(mechon(lambda th: CY - 0.07 + 0.17 * frente(th), lambda th: arriba, -math.pi, math.pi), 'pelo', 'cabeza', 'pelo3')
+    pieza(esfera(0.066, (0, 0.05, CY + RH * SY + 0.02), u=20, v=12), 'pelo', 'cabeza', 'pelo3')
+    pieza(mechon(lambda th: CY - 0.06 + 0.16 * frente(th), lambda th: arriba, -math.pi, math.pi), 'pelo', 'cabeza', 'pelo4')
     for i in range(9):
         a = -1.2 + i * 0.3
         pieza(cono(0.032, 0.0, 0.1, (math.sin(a) * 0.08, 0.02, CY + RH * SY * 0.93 + math.cos(a) * 0.01), rot=(-0.3, a * 0.7, 0)), 'pelo', 'cabeza', 'pelo4')
-    # Rizos: bolas alrededor de la coronilla.
     for i in range(10):
         a = i / 10 * 2 * math.pi
-        pieza(esfera(0.055, (math.cos(a) * 0.1, math.sin(a) * 0.09 + 0.02, CY + 0.1 + 0.04 * math.sin(a) ** 2), u=12, v=8), 'pelo', 'cabeza', 'pelo5')
-    pieza(esfera(0.09, (0, 0.02, CY + 0.17), u=16, v=10), 'pelo', 'cabeza', 'pelo5')
+        pieza(esfera(0.055, (math.cos(a) * 0.1, math.sin(a) * 0.09 + 0.02, CY + 0.1 + 0.04 * math.sin(a) ** 2), u=14, v=10), 'pelo', 'cabeza', 'pelo5')
+    pieza(esfera(0.09, (0, 0.02, CY + 0.17), u=18, v=12), 'pelo', 'cabeza', 'pelo5')
 
-    # Barba: mandíbula y parte baja del hocico, bigote y perilla.
-    pieza(esfera(0.092, (0, -0.06, CY - 0.1), (1.26, 1.05, 0.98), polar=(math.pi * 0.6, math.pi), grueso=0.008), 'barba', 'cabeza', 'barba')
-    pieza(esfera(RH * 1.03, (0, 0, CY), (1, 1.02, SY), polar=(math.pi * 0.6, math.pi * 0.92), grueso=0.01), 'barba', 'cabeza', 'barba')
-    pieza(esfera(0.044, (0, -0.135, CY - 0.075), (1.55, 0.55, 0.42)), 'barba', 'cabeza', 'barba')
-    pieza(esfera(0.03, (0, -0.09, CY - 0.2), (1, 0.8, 1.4)), 'barba', 'cabeza', 'barba')
-    # Gafas redondas.
+    # Barba: el hocico entero cubierto (con bigote) y la mandíbula hasta las orejas, más una perilla.
+    pieza(esfera(HOC_R * 1.025, HOC_C, HOC_E, u=36, v=22), 'barba', 'cabeza', 'barba')
+    pieza(mechon(lambda th: CY - RH * SY * 0.999, lambda th: CY - 0.075 + 0.075 * (1 - frente(th)), -math.pi * 0.6, math.pi * 0.6, alrededor=False, d=0.003, grueso=0.008, punta='abajo'),
+          'barba', 'cabeza', 'barba')
+    pieza(esfera(0.03, (0, HOC_C[1] - 0.04, CY - 0.205), (1.1, 0.8, 1.3), u=16, v=10), 'barba', 'cabeza', 'barba')
+    # Gafas redondas: aros delante de los ojos, puente y patillas hasta las orejas.
+    yg = -OZ - OR * 0.72
     for s in (1, -1):
-        pieza(toro(OR * 1.1, 0.0065, (s * OX * 1.05, -OZ - OR * 0.72, OY), eje='y', u=24, v=5), 'montura', 'cabeza', 'gafas', contorno=False)
-        pieza(caja((0.008, 0.15, 0.008), (s * (RH + 0.004), -0.04, OY)), 'montura', 'cabeza', 'gafas', contorno=False)
-    pieza(caja((0.03, 0.007, 0.007), (0, -OZ - OR * 0.85, OY + 0.02)), 'montura', 'cabeza', 'gafas', contorno=False)
+        pieza(toro(OR * 1.1, 0.0065, (s * OX * 1.05, yg, OY), eje='y', u=32, v=6), 'montura', 'cabeza', 'gafas', contorno=False)
+        xr = OX * 1.05 + OR * 1.1
+        pieza(caja((0.007, abs(yg) + 0.005, 0.007), (s * (xr + 0.003), yg / 2, OY)), 'montura', 'cabeza', 'gafas', contorno=False)
+    pieza(caja((0.026, 0.007, 0.007), (0, yg - 0.004, OY + 0.018)), 'montura', 'cabeza', 'gafas', contorno=False)
     # Gorra.
     pieza(esfera(RH * 1.1, (0, 0, CY + 0.04), (1, 1.04, SY * 0.9), polar=(0, math.pi * 0.38), grueso=0.012), 'gorra', 'cabeza', 'gorra')
     pieza(torno([(0.001, CY + 0.11), (0.11, CY + 0.11), (0.11, CY + 0.125), (0.001, CY + 0.125)], seg=24, esc=(1, 0.8, 1), c=(0, -0.09, 0)), 'gorra', 'cabeza', 'gorra')
@@ -362,10 +438,13 @@ def modelar():
     pieza(piel_mod([(-0.17, 0, 1.36), (0, 0, 1.38), (0.17, 0, 1.36)], [(0, 1), (1, 2)], [(0.078, 0.062), (0.06, 0.05), (0.078, 0.062)], 2), 'camisa', 'pecho')
     # Cuello en pico con ribete.
     for s in (1, -1):
-        b = caja((0.03, 0.018, 0.13), (0, 0, 0), 0.004)
-        b.transform(Matrix.Translation((s * 0.03, -0.128, 1.41)) @ Matrix.Rotation(s * 0.42, 4, 'Y'))
+        # Tira del pico pegada a la camiseta: de junto al cuello hasta la punta en el pecho.
+        arriba_v, abajo_v = Vector((s * 0.05, -0.088, 1.452)), Vector((0, -0.112, 1.355))
+        eje_v = (arriba_v - abajo_v)
+        b = caja((0.02, 0.01, eje_v.length + 0.012), (0, 0, 0), 0.003)
+        b.transform(Matrix.Translation((arriba_v + abajo_v) / 2) @ eje_v.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4())
         pieza(b, 'ribete', 'pecho', 'ribete')
-    pieza(toro(0.064, 0.013, (0, 0, 1.455), u=20, v=6, esc=(1, 0.8, 1)), 'ribete', 'pecho', 'ribete')
+    pieza(toro(0.06, 0.009, (0, 0, 1.452), u=28, v=6, esc=(1, 0.85, 1)), 'ribete', 'pecho', 'ribete')
     # Delantal.
     pieza(caja((0.37, 0.02, 0.62), (0, -0.15, 1.02), 0, 10), 'delantal', regla_tronco, 'delantal', barriga=True)
     # Bolso en bandolera: correa cruzada y bolso al costado.
@@ -384,11 +463,11 @@ def modelar():
         hom, cod, mun = espejo(HOMBRO, s), espejo(CODO, s), espejo(MUNECA, s)
         # Manga acampanada con puño.
         eje = (cod - hom).normalized()
-        manga = torno([(0.001, 0.06), (0.045, 0.045), (0.068, 0.0), (0.08, -0.12), (0.088, -0.22), (0.07, -0.225), (0.001, -0.226)], seg=24)
-        manga.transform(Matrix.Translation(hom + Vector((0, 0, 0.1))) @ eje.to_track_quat('-Z', 'Y').to_matrix().to_4x4())
+        manga = torno([(0.001, 0.055), (0.035, 0.05), (0.058, 0.032), (0.07, 0.0), (0.08, -0.12), (0.088, -0.22), (0.07, -0.225), (0.001, -0.226)], seg=24)
+        manga.transform(Matrix.Translation(hom + Vector((0, 0, 0.05))) @ eje.to_track_quat('-Z', 'Y').to_matrix().to_4x4())
         pieza(manga, 'camisa', 'brazo' + L)
         puno = toro(0.086, 0.012, (0, 0, 0), u=20, v=6)
-        puno.transform(Matrix.Translation(hom + Vector((0, 0, 0.1)) + eje * 0.215) @ eje.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+        puno.transform(Matrix.Translation(hom + Vector((0, 0, 0.05)) + eje * 0.215) @ eje.to_track_quat('Z', 'Y').to_matrix().to_4x4())
         pieza(puno, 'ribete', 'brazo' + L, 'ribete')
         # Brazo de una pieza con codo.
         brazo = piel_mod([hom + Vector((0, 0, 0.02)), cod, mun], [(0, 1), (1, 2)], [0.046, 0.042, 0.038], 2)

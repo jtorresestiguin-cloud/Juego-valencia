@@ -54,50 +54,56 @@ export async function cargarPersona(url = 'modelos/persona.bin') {
   return { cab, V, F, geo: g, texP, texN, clips: cab.clips, regiones: cab.regiones, grupos: cab.grupos };
 }
 
-// Crea las dos mallas (relleno y contorno) para n personajes y devuelve cómo actualizarlas.
-export function mallaGente(modelo, n) {
-  const g = modelo.geo.clone();
-  const i0 = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); i0.setUsage(THREE.DynamicDrawUsage);
-  const i1 = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); i1.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('inst0', i0); g.setAttribute('inst1', i1);
-  g.instanceCount = n;
+// Crea las mallas (relleno y contorno) de cada nivel de detalle para n personajes. Cada fotograma se rellenan
+// con poner() los que se ven (cerca: modelo detallado; lejos: el ligero) y subir() fija cuántos dibuja cada uno.
+export function mallaGente(modelos, n) {
   const NR = 16;
   const pal = new THREE.DataTexture(new Float32Array(NR * n * 4), NR, n, THREE.RGBAFormat, THREE.FloatType);
   pal.minFilter = pal.magFilter = THREE.NearestFilter; pal.generateMipmaps = false;
+  const grupo = new THREE.Group(); grupo.name = 'gente';
+  const niveles = modelos.map(modelo => {
+    const g = modelo.geo.clone();
+    const i0 = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); i0.setUsage(THREE.DynamicDrawUsage);
+    const i1 = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); i1.setUsage(THREE.DynamicDrawUsage);
+    const i2 = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); i2.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('inst0', i0); g.setAttribute('inst1', i1); g.setAttribute('inst2', i2);
+    g.instanceCount = 0;
 
-  const a0 = attribute('inst0', 'vec4'), a1 = attribute('inst1', 'vec4');
-  const vidN = attribute('vid', 'float'), reg = attribute('region', 'float'), grp = attribute('grupo', 'float'), cont = attribute('contorno', 'float');
-  const idx = int(a1.y).mul(modelo.V).add(int(vidN));
-  const fila = idx.div(ANCHO);
-  const celda = ivec2(idx.sub(fila.mul(ANCHO)), fila);
-  // Complexión: desplazamiento de barriga horneado en Blender por el factor de cada instancia (negativo, delgado).
-  const pL = textureLoad(modelo.texP, celda).xyz.add(attribute('gordo', 'vec3').mul(a1.w));
-  const nL = textureLoad(modelo.texN, celda).xyz.mul(2).sub(1);
-  // Pieza visible si su bit está en la máscara de la instancia.
-  const vis = mod(floor(a1.z.div(exp2(grp))), 2);
-  const c = cos(a0.w), s = sin(a0.w);
-  const gira = v => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
-  const pW = gira(pL).mul(a1.x).add(a0.xyz);
-  const nW = gira(nL);
-  const DIR = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
+    const a0 = attribute('inst0', 'vec4'), a1 = attribute('inst1', 'vec4'), quien = attribute('inst2', 'float');
+    const vidN = attribute('vid', 'float'), reg = attribute('region', 'float'), grp = attribute('grupo', 'float'), cont = attribute('contorno', 'float');
+    const idx = int(a1.y).mul(modelo.V).add(int(vidN));
+    const fila = idx.div(ANCHO);
+    const celda = ivec2(idx.sub(fila.mul(ANCHO)), fila);
+    // Complexión: desplazamiento de barriga horneado en Blender por el factor de cada instancia (negativo, delgado).
+    const pL = textureLoad(modelo.texP, celda).xyz.add(attribute('gordo', 'vec3').mul(a1.w));
+    const nL = textureLoad(modelo.texN, celda).xyz.mul(2).sub(1);
+    // Pieza visible si su bit está en la máscara de la instancia.
+    const vis = mod(floor(a1.z.div(exp2(grp))), 2);
+    const c = cos(a0.w), s = sin(a0.w);
+    const gira = v => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
+    const pW = gira(pL).mul(a1.x).add(a0.xyz);
+    const nW = gira(nL);
+    const DIR = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
 
-  const relleno = new THREE.MeshBasicNodeMaterial();
-  relleno.positionNode = pW.mul(vis);
-  const colV = varying(textureLoad(pal, ivec2(int(reg.add(0.5)), instanceIndex)).rgb);
-  const nV = varying(nW);
-  const luz = smoothstep(-0.12, 0.05, dot(normalize(nV), vec3(DIR.x, DIR.y, DIR.z)));
-  relleno.colorNode = colV.mul(mix(vec3(0.8, 0.78, 0.9), vec3(1, 1, 1), luz));
-  relleno.mrtNode = mrt({ pintable: float(0) });
+    const relleno = new THREE.MeshBasicNodeMaterial();
+    relleno.positionNode = pW.mul(vis);
+    const colV = varying(textureLoad(pal, ivec2(int(reg.add(0.5)), int(quien.add(0.5)))).rgb);
+    const nV = varying(nW);
+    const luz = smoothstep(-0.12, 0.05, dot(normalize(nV), vec3(DIR.x, DIR.y, DIR.z)));
+    relleno.colorNode = colV.mul(mix(vec3(0.86, 0.84, 0.93), vec3(1, 1, 1), luz));
+    relleno.mrtNode = mrt({ pintable: float(0) });
 
-  const linea = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#121014'), side: THREE.BackSide });
-  const grosor = clamp(distance(pW, cameraPosition).mul(0.0019), 0.0077, 0.05);
-  linea.positionNode = pW.add(nW.mul(grosor)).mul(vis.mul(cont));
-  linea.mrtNode = mrt({ pintable: float(0) });
+    const linea = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color('#121014'), side: THREE.BackSide });
+    const grosor = clamp(distance(pW, cameraPosition).mul(0.0019), 0.0077, 0.05);
+    linea.positionNode = pW.add(nW.mul(grosor)).mul(vis.mul(cont));
+    linea.mrtNode = mrt({ pintable: float(0) });
 
-  const mR = new THREE.Mesh(g, relleno), mL = new THREE.Mesh(g, linea);
-  for (const m of [mR, mL]) { m.frustumCulled = false; m.receiveShadow = false; }
-  mR.castShadow = true; mL.castShadow = false;
-  const grupo = new THREE.Group(); grupo.name = 'gente'; grupo.add(mR, mL);
+    const mR = new THREE.Mesh(g, relleno), mL = new THREE.Mesh(g, linea);
+    for (const m of [mR, mL]) { m.frustumCulled = false; m.receiveShadow = false; }
+    mR.castShadow = true; mL.castShadow = false;
+    grupo.add(mR, mL);
+    return { g, i0, i1, i2, cuenta: 0 };
+  });
 
   const col = new THREE.Color();
   return {
@@ -109,10 +115,15 @@ export function mallaGente(modelo, n) {
       }
       pal.needsUpdate = true;
     },
-    poner(k, x, y, z, yaw, escala, marco, mascara, gordo = 0) {
-      i0.array.set([x, y, z, yaw], k * 4);
-      i1.array.set([escala, marco, mascara, gordo], k * 4);
+    empezar() { for (const L of niveles) L.cuenta = 0; },
+    poner(k, x, y, z, yaw, escala, marco, mascara, gordo = 0, nivel = 0) {
+      const L = niveles[Math.min(nivel, niveles.length - 1)], j = L.cuenta++;
+      L.i0.array.set([x, y, z, yaw], j * 4);
+      L.i1.array.set([escala, marco, mascara, gordo], j * 4);
+      L.i2.array[j] = k;
     },
-    subir() { i0.needsUpdate = true; i1.needsUpdate = true; },
+    subir() {
+      for (const L of niveles) { L.g.instanceCount = L.cuenta; L.i0.needsUpdate = L.i1.needsUpdate = L.i2.needsUpdate = true; }
+    },
   };
 }
