@@ -2,7 +2,7 @@
 // detrás de cada puesto del Mercat, clientes en los mostradores y personajes que encargan misiones.
 // Estética de ilustración de dibujos de la tele: piel amarilla plana, contorno negro grueso (casco invertido
 // por pieza), sombra muy suave y lavanda, ojos grandes que se tocan con pupila de punto y párpado, nariz
-// alargada, hocico, cuello largo, brazos finos y ropa de colores planos. Personajes originales.
+// alargada, hocico, cuello largo, brazos con codo, manos grandes de cuatro dedos, tronco redondeado y ropa de colores planos. Personajes originales.
 // Todo va instanciado por piezas con un esqueleto mínimo (cuerpo, brazos, piernas) para andar y saludar.
 import * as THREE from '../lib/three.js';
 import { azar, Rejilla, mezclarGeometrias } from './util.js';
@@ -27,7 +27,7 @@ const tubo = (r0, r1, l, x, y, z, seg = 14) => { const g = new THREE.CylinderGeo
 // Medidas (persona de ~1,80 m). Cabeza alta: centro CY, radio RH, estirada en vertical SY.
 const CY = 1.71, RH = 0.125, SY = 1.42;
 const OX = 0.056, OY = CY + 0.045, OZ = 0.098, OR = 0.06; // ojos
-const HOMBRO = [0.215, 1.385], CADERA = [0.095, 0.9];
+const HOMBRO = [0.225, 1.38], CADERA = [0.1, 0.9];
 
 function geometrias() {
   // Casquete de pelo: trozo de esfera alrededor del cráneo entre dos ángulos polares (desde arriba).
@@ -35,7 +35,7 @@ function geometrias() {
     const g = new THREE.SphereGeometry(RH * extra, 20, 10, 0, Math.PI * 2, Math.PI * desde, Math.PI * (hasta - desde));
     g.rotateX(inclina); g.scale(1, SY, frente); g.translate(0, CY, -0.006); return g;
   };
-  const parpados = [-1, 1].map(s => { const g = new THREE.SphereGeometry(OR * 1.06, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.36); g.rotateX(0.32); g.translate(s * OX, OY, OZ); return g; });
+  const parpados = [-1, 1].map(s => { const g = new THREE.SphereGeometry(OR * 1.06, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.3); g.rotateX(0.28); g.translate(s * OX, OY, OZ); return g; });
   const nariz = new THREE.CapsuleGeometry(0.024, 0.075, 4, 10); nariz.rotateX(Math.PI / 2 - 0.3); nariz.translate(0, CY - 0.01, 0.145);
   const hocico = esf(0.085, 0, CY - 0.1, 0.055, 1.22, 0.9, 1.0);
   const boca = new THREE.TorusGeometry(0.038, 0.006, 4, 14, Math.PI * 0.8); boca.rotateZ(Math.PI * 1.1); boca.translate(0, CY - 0.105, 0.142);
@@ -55,15 +55,19 @@ function geometrias() {
   const puente = new THREE.BoxGeometry(0.028, 0.006, 0.006); puente.translate(0, OY + 0.02, OZ + OR * 0.85); gafas.push(puente);
 
   // Camiseta ancha y algo acampanada, hombros redondeados, cuello en pico y bajo con ribete.
-  const torso = tubo(0.2, 0.215, 0.52, 0, 1.16, 0, 20); torso.scale(1, 1, 0.6);
-  const hombros = new THREE.CapsuleGeometry(0.085, 0.28, 4, 12); hombros.rotateZ(Math.PI / 2); hombros.scale(1, 1, 0.82); hombros.translate(0, 1.37, 0);
+  // Tronco de perfil redondeado (torneado): hombros caídos, pecho y algo de barriga, como en los dibujos.
+  const perfil = [[0.001, 0.9], [0.17, 0.9], [0.2, 0.95], [0.215, 1.04], [0.222, 1.14], [0.214, 1.25], [0.2, 1.33], [0.175, 1.39], [0.13, 1.44], [0.075, 1.475], [0.001, 1.49]];
+  const torso = new THREE.LatheGeometry(perfil.map(([r, y]) => new THREE.Vector2(r, y)), 24); torso.scale(1, 1, 0.64);
+  const hombros = new THREE.CapsuleGeometry(0.075, 0.26, 4, 12); hombros.rotateZ(Math.PI / 2); hombros.scale(1, 0.9, 0.8); hombros.translate(0, 1.37, 0);
   const cuelloV = [-1, 1].map(s => { const b = new THREE.BoxGeometry(0.028, 0.13, 0.016); b.rotateZ(-s * 0.42); b.translate(s * 0.03, 1.41, 0.122); return b; });
   const cuelloR = new THREE.TorusGeometry(0.062, 0.013, 5, 16); cuelloR.rotateX(Math.PI / 2); cuelloR.scale(1, 1, 0.8); cuelloR.translate(0, 1.455, 0);
-  const manga = tubo(0.068, 0.09, 0.24, 0, -0.1, 0);
+  const manga = tubo(0.07, 0.092, 0.24, 0, -0.1, 0, 18);
   const puno = new THREE.TorusGeometry(0.088, 0.013, 5, 14); puno.rotateX(Math.PI / 2); puno.translate(0, -0.22, 0);
+  const curvaBrazo = new THREE.CatmullRomCurve3([[0, -0.1, 0], [0, -0.38, -0.025], [0.004, -0.5, 0.0], [0.008, -0.64, 0.03]].map(v => new THREE.Vector3(...v)));
+  const brazoG = new THREE.TubeGeometry(curvaBrazo, 12, 0.043, 10, false);
   const dedos = [];
-  for (let i = 0; i < 3; i++) dedos.push(cap(0.014, 0.045, -0.022 + i * 0.022, -0.735, 0.01, 6));
-  const pulgar = cap(0.014, 0.03, 0, -0.69, 0.035, 6); pulgar.rotateX(0); pulgar.translate(0.0, 0, 0);
+  for (let i = 0; i < 3; i++) { const d = cap(0.02, 0.055, -0.03 + i * 0.03, -0.76, 0.035, 6); dedos.push(d); }
+  const pulgar = cap(0.019, 0.04, 0, 0, 0, 6); pulgar.rotateZ(0.5); pulgar.rotateX(-0.5); pulgar.translate(-0.005, -0.69, 0.075);
   const falda = tubo(0.2, 0.32, 0.44, 0, 0.84, 0, 16);
   const delantal = new THREE.BoxGeometry(0.36, 0.62, 0.02); delantal.translate(0, 1.02, 0.13);
   const gorra = new THREE.SphereGeometry(RH * 1.1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.36); gorra.scale(1, SY * 0.9, 1.04); gorra.translate(0, CY + 0.04, 0);
@@ -78,13 +82,13 @@ function geometrias() {
     labios: une([boca]),
     torso: une([torso, hombros]),
     ribete: une([...cuelloV, cuelloR]),
-    cadera: une([esf(0.2, 0, 0.92, 0, 1.0, 0.45, 0.62)]),
+    cadera: une([esf(0.205, 0, 0.9, 0, 1.0, 0.42, 0.64, 22, 12)]),
     manga: une([manga]),
     puno: une([puno]),
-    brazo: une([tubo(0.033, 0.03, 0.5, 0, -0.42, 0, 10)]),
-    mano: une([esf(0.042, 0, -0.68, 0.008, 0.95, 1.15, 0.65), ...dedos, pulgar]),
-    pierna: une([tubo(0.088, 0.083, 0.84, 0, -0.42, 0, 14)]),
-    zapato: une([esf(0.075, 0, -0.85, 0.05, 1.05, 0.55, 1.75)]),
+    brazo: une([brazoG, esf(0.043, 0, -0.1, 0, 1, 1, 1, 10, 6)]),
+    mano: une([esf(0.058, 0, -0.7, 0.035, 0.95, 1.05, 0.72), ...dedos, pulgar]),
+    pierna: une([tubo(0.104, 0.098, 0.8, 0, -0.4, 0, 16), esf(0.104, 0, -0.02, 0, 1, 0.5, 1, 16, 8)]),
+    zapato: une([esf(0.092, 0, -0.84, 0.06, 1.1, 0.6, 1.7), tubo(0.1, 0.1, 0.03, 0, -0.875, 0.035, 16).scale(1, 1, 1.6)]),
     pelo0: une([pelo(0, 0.52, -0.35)]),                                         // corto
     pelo1: une([pelo(0.3, 0.62, -0.75, 1.05)]),                                 // coronilla calva, pelo corto por los lados
     pelo2: une([pelo(0, 0.5, -0.3), (() => { const g = new THREE.CapsuleGeometry(0.095, 0.18, 4, 12); g.scale(1.3, 1, 0.5); g.translate(0, CY - 0.06, -0.09); return g; })()]), // melena
@@ -123,7 +127,7 @@ export function aspectoAzar(r, extra = {}) {
     estilo: mujer ? (r() < 0.55 ? 2 : r() < 0.5 ? 3 : 0) : (r() < 0.45 ? 0 : r() < 0.6 ? 1 : 4),
     falda: mujer && r() < 0.4, gorra: r() < 0.08, gorraC: p(CAMISA), delantal: false,
     barba: !mujer && !nino && r() < 0.45, gafas: r() < (mayor ? 0.65 : 0.3), montura: '#121014',
-    parpado: r() < 0.6, ribete: r() < 0.35 ? p(['#1c1b22', '#1c1b22', '#f6f1e4', '#e8402f']) : null,
+    parpado: r() < 0.35, ribete: r() < 0.35 ? p(['#1c1b22', '#1c1b22', '#f6f1e4', '#e8402f']) : null,
     mangaLarga: r() < 0.2,
     escala: nino ? 0.62 + r() * 0.08 : (mujer ? 0.93 : 0.98) + r() * 0.08, mayor,
   };
@@ -287,7 +291,7 @@ export class Gente {
       this._m.compose(this._s.set(x, y, 0), this._q, this._v.set(1, 1, 1));
       M.multiplyMatrices(h.cuerpo, this._m);
     };
-    let bI = -paso * 0.5, bD = paso * 0.5, zI = -0.07, zD = 0.07;
+    let bI = -paso * 0.5, bD = paso * 0.5, zI = -0.11, zD = 0.11;
     if (p.tipo === 'vendedor' || p.tipo === 'npc') {
       // Gestos: el vendedor mueve las manos; si el jugador se acerca, saluda con la derecha.
       bI = -0.35 + Math.sin(f * 1.3) * 0.12; bD = -0.35 + Math.cos(f * 1.1) * 0.12;
