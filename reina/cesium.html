@@ -1,0 +1,55 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba · Google 3D Tiles en la Plaça de la Reina</title>
+<style>body{margin:0;overflow:hidden;background:#9cc8e8} #creditos{position:fixed;left:8px;bottom:6px;font:12px system-ui;color:#fff;text-shadow:0 1px 2px #000}</style></head><body>
+<div id="creditos">Google · Cesium ion</div>
+<script type="module">
+// Prueba: malla fotogramétrica de Google (Photorealistic 3D Tiles) a pie de calle en la Plaça de la Reina.
+// Clave: ?gk=<clave de Google devuelta por Cesium ion> (solo para pruebas) o ?ion=<token de Cesium ion>, o localStorage 'cesium'.
+import * as THREE from './lib/three.js';
+import { TilesRenderer, CesiumIonAuthPlugin, GoogleCloudAuthPlugin, GLTFExtensionsPlugin, ReorientationPlugin, DRACOLoader } from './lib/tiles.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGPURenderer({ antialias: true, forceWebGL: !q.has('webgpu') }); await r.init();
+r.setSize(innerWidth, innerHeight); r.setPixelRatio(Math.min(2, devicePixelRatio));
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+document.body.appendChild(r.domElement);
+const esc = new THREE.Scene();
+const cielo = await new THREE.HDRLoader().loadAsync('texturas/cielo/cielo_2k.hdr');
+cielo.mapping = THREE.EquirectangularReflectionMapping; esc.background = cielo;
+const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.5, 6000);
+const tiles = new TilesRenderer();
+const ion = q.get('ion') || localStorage.getItem('cesium');
+if (q.get('gk')) tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: q.get('gk'), autoRefreshToken: true }));
+else tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: ion, assetId: '2275207', autoRefreshToken: true }));
+const draco = new DRACOLoader().setDecoderPath('lib/draco/');
+tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+const lat = +(q.get('lat') ?? 39.47455), lon = +(q.get('lon') ?? -0.37555);
+tiles.registerPlugin(new ReorientationPlugin({ lat: lat * Math.PI / 180, lon: lon * Math.PI / 180, height: 0, recenter: true }));
+tiles.errorTarget = +(q.get('error') ?? 2);
+tiles.setCamera(cam); tiles.setResolutionFromRenderer(cam, r);
+esc.add(tiles.group);
+// La malla trae su propia luz «horneada» en las fotos: se dibuja sin iluminar.
+tiles.addEventListener('load-model', ({ scene }) => scene.traverse(o => { if (o.material) { const m = o.material; if (m.map) m.map.colorSpace = THREE.SRGBColorSpace; o.material = new THREE.MeshBasicNodeMaterial({ map: m.map, toneMapped: false }); } }));
+const yaw = +(q.get('yaw') ?? 0), pitch = +(q.get('pitch') ?? 0.05);
+let alto = +(q.get('h') ?? 60), suelo = null;
+const ray = new THREE.Raycaster();
+const ponerCam = () => { cam.position.set(0, (suelo ?? alto) + 1.7 + +(q.get('sube') ?? 0), 0); cam.rotation.set(pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld(); };
+ponerCam();
+let cuadro = 0, quietos = 0, estable = 0;
+r.setAnimationLoop(() => {
+  ponerCam();
+  tiles.update();
+  // Altura del suelo bajo la cámara: se repite mientras llegan teselas más finas, hasta que no cambia.
+  if (++cuadro % 20 === 0) {
+    ray.set(new THREE.Vector3(0, 600, 0), new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObject(tiles.group, true)[0];
+    if (hit && hit.point.y > -200) {
+      estable = suelo !== null && Math.abs(hit.point.y - suelo) < 0.3 ? estable + 1 : 0;
+      suelo = hit.point.y; window.SUELO = suelo;
+    }
+  }
+  r.render(esc, cam);
+  const st = tiles.stats || {};
+  window.ESTADO = { suelo, estable, descargando: st.downloading, procesando: st.parsing };
+  if (estable >= 3 && !st.downloading && !st.parsing) quietos++; else quietos = 0;
+  if (quietos > 40) window.LISTO = true;
+});
+</script></body></html>
