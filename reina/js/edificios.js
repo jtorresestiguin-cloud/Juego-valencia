@@ -5,7 +5,7 @@
 import * as THREE from '../lib/three.js';
 import { azar, dentro, centro, caja, Rejilla, mezclarGeometrias, toon, esRealista, texturaPH, MEDIA_PH } from './util.js';
 
-const { texture, attribute, uv, positionWorld, vec2, vec3, float, mix, step, smoothstep, fract, floor, abs, min, max, hash, fwidth, luminance, normalMap } = THREE.TSL;
+const { texture, attribute, uv, positionWorld, cameraPosition, vec2, vec3, float, mix, step, smoothstep, fract, floor, abs, min, max, hash, fwidth, luminance, normalMap, mx_noise_float } = THREE.TSL;
 
 // Paleta de fachadas de dibujo: colores vivos inspirados en Ciutat Vella.
 const PALETA = ['#f2c46d', '#f4a582', '#f7dc9c', '#e98f6f', '#f6e7c8', '#9fd3c7', '#f3b5b8', '#e8c07d', '#c9e4a6', '#f9d48b', '#d7b7e8', '#f0a868'].map(c => new THREE.Color(c));
@@ -47,7 +47,8 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
 
   const pos = [], nor = [], uvs = [], ven = [], dat = [], tin = [], lim = [], idx = [];
   const techos = { pos: [], clase: [], idx: [] };
-  const balcones = [];
+  const balcones = [], huecos = [], cornisas = [];
+  const tan = [];
   let nv = 0;
 
   for (const b of dibujar) {
@@ -95,7 +96,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
       const base = nv;
       const quad = [[a[0], y0, a[1], 0], [c[0], y0, c[1], L], [c[0], y1, c[1], L], [a[0], y1, a[1], 0]];
       for (const [x, y, z, u] of quad) {
-        pos.push(x, y, z); nor.push(nx, 0, nz); uvs.push(u, y);
+        pos.push(x, y, z); nor.push(nx, 0, nz); uvs.push(u, y); tan.push(dx / L, dz / L);
         ven.push(pasoLado, planta, baja, anchoV);
         dat.push(semilla, hist ? 1 : 0, iglesia ? 1 : 0, conBalcones ? 1 : 0);
         tin.push(tinte.r, tinte.g, tinte.b, persiana.b); lim.push(y0, muroArriba - pretil, persiana.r, persiana.g);
@@ -106,6 +107,22 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
       if (fx * nx + fz * nz > 0) idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       else idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
 
+      // Cornisa en relieve en lo alto de la fachada (misma altura que la dibujada).
+      if (!ocultoAbajo && L > 1.5) cornisas.push({ x: mx, z: mz, y: muroArriba - pretil - 0.55, ang: Math.atan2(nx, nz), largo: L + 0.3, hist });
+      // Recercados de piedra alrededor de cada ventana alta (mismos huecos que el sombreador).
+      if (nVent && !iglesia) {
+        const altoVv = Math.min(planta * 0.66, 2.35), lim = muroArriba - pretil - 0.9;
+        const suelo = (!conBalcones || hist) ? 0.95 : 0.15;
+        for (let k = 0; ; k++) {
+          const yv = b.base + baja + k * planta + suelo;
+          if (yv + altoVv > lim) break;
+          for (let w = 0; w < nVent; w++) {
+            const t = (w + 0.5) * pasoLado / L;
+            const conB = conBalcones && !hist && hash01(w * 17 + k * 131 + semilla * 1000) <= 0.92;
+            huecos.push({ x: a[0] + dx * t, y: yv, z: a[1] + dz * t, ang: Math.atan2(nx, nz), ancho: anchoV, alto: altoVv, alfeizar: !conB, hist });
+          }
+        }
+      }
       // Balcones en las ventanas de las plantas altas (los mismos huecos que dibuja el sombreador).
       if (conBalcones && nVent && !iglesia) {
         const nPlantas = Math.floor((muroArriba - pretil - 0.8 - (b.base + baja)) / planta);
@@ -161,7 +178,20 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const REAL = esRealista();
   // Realista: cristal oscuro que refleja el cielo, más claro arriba; dibujo: azul claro con reflejo en diagonal.
   const vidrio = REAL ? mix(vec3(0.035, 0.045, 0.06), vec3(0.2, 0.25, 0.31), smoothstep(0.2, 1.0, fy.sub(sueloV).div(altoV)).mul(0.7).add(step(diag, 0.12).mul(0.3))) : mix(vec3(0.38, 0.62, 0.86), vec3(0.75, 0.9, 1.0), step(diag, 0.18));
-  const cruz = max(cajaS(xu, float(0.035)), cajaS(cy, float(0.035))).mul(enVentana);
+  // Hueco con fondo (realista): el cristal está 20 cm hacia dentro; según desde dónde se mire,
+  // se ve el canto del muro (jambas, dintel, alféizar) y el cristal desplazado.
+  const TG = attribute('tang', 'vec2'), NR = attribute('normal', 'vec3');
+  const Vc = cameraPosition.sub(positionWorld);
+  const vn = max(Vc.x.mul(NR.x).add(Vc.z.mul(NR.z)), 0.05);
+  const vt = Vc.x.mul(TG.x).add(Vc.z.mul(TG.y)).div(vn), vy = Vc.y.div(vn);
+  const fondo = REAL ? 0.2 : 0.0;
+  const xuB = xu.sub(vt.mul(fondo)), cyB = cy.sub(vy.mul(fondo)), fyB = fy.sub(vy.mul(fondo));
+  const enCristal = REAL ? cajaS(xuB, anchoV.mul(0.5)).mul(cajaS(cyB, altoV.mul(0.5))).mul(enVentana) : enVentana;
+  const enPersianaB = REAL ? enCristal.mul(step(limPers, fyB)).mul(float(1).sub(hist)) : enPersiana;
+  const lamasB = mix(float(0.78), float(1.0), step(0.3, fract(fyB.mul(7))));
+  const cruz = max(cajaS(xuB, float(0.035)), cajaS(cyB, float(0.035))).mul(enCristal);
+  // Sombra del canto: el dintel (arriba) a la sombra, jambas a media luz y alféizar claro.
+  const sombraCanto = mix(mix(float(0.62), float(0.38), step(altoV.mul(0.5), cyB)), float(0.85), step(cyB, altoV.mul(-0.5)));
 
   // Planta baja: escaparates, portales y persianas metálicas.
   const enBaja = step(y, Lm.x.add(baja)).mul(step(0.5, baja)).mul(float(1).sub(iglesia));
@@ -177,6 +207,21 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const yToldo = y.sub(Lm.x).sub(altoT.add(0.1));
   const enToldo = cajaS(xu, anchoT.mul(0.5).add(0.2)).mul(step(0, yToldo)).mul(step(yToldo, 0.55)).mul(toldo).mul(enBaja).mul(hayV);
   const rayas = mix(vec3(0.85, 0.2, 0.2), vec3(0.97, 0.95, 0.9), step(0.5, fract(u.mul(1.6))));
+  // Escaparate realista: carpintería oscura y, 35 cm detrás del cristal, un interior iluminado con estantes.
+  const fT = REAL ? 0.35 : 0.0;
+  const xtB = xu.sub(vt.mul(fT)), ctB = ct.sub(vy.mul(fT));
+  const dentroT = cajaS(xtB, anchoT.mul(0.5).sub(0.06)).mul(cajaS(ctB, altoT.mul(0.5).sub(0.06))).mul(enTienda);
+  const estante = step(0.9, fract(ctB.mul(1.6).add(0.3)));
+  const luzT = mix(vec3(0.42, 0.33, 0.24), vec3(0.95, 0.84, 0.66), smoothstep(altoT.mul(-0.5), altoT.mul(0.5), ctB));
+  const genero = mix(vec3(0.55, 0.3, 0.22), vec3(0.25, 0.42, 0.5), step(0.5, hash(floor(xtB.mul(3.3)).add(floor(ctB.mul(1.6)).mul(7)).add(rt.mul(91)))));
+  const interior = mix(mix(luzT, genero, step(0.35, fract(ctB.mul(1.6).add(0.3))).mul(0.55)), vec3(0.08, 0.07, 0.06), estante);
+  const reflejoT = smoothstep(0.2, 0.9, fract(xu.mul(0.35).add(ct.mul(0.25)).add(rt))).mul(0.18);
+  const escaparate = mix(vec3(0.06, 0.06, 0.07), interior.mul(0.85).add(reflejoT), dentroT);
+  // Rótulo genérico sobre los comercios sin toldo (banda de color con «letras» claras).
+  const yR = y.sub(Lm.x).sub(altoT.add(0.18));
+  const enRotulo = REAL ? cajaS(xu, anchoT.mul(0.4)).mul(cajaS(yR, float(0.2))).mul(float(1).sub(toldo)).mul(float(1).sub(metal)).mul(enBaja).mul(hayV) : float(0);
+  const colRot = mix(vec3(0.12, 0.2, 0.32), vec3(0.42, 0.1, 0.1), step(0.5, hash(rt.mul(53))));
+  const letras = cajaS(yR, float(0.07)).mul(step(0.35, fract(xu.mul(4.2)))).mul(cajaS(xu, anchoT.mul(0.3)));
 
   // Muro: color plano del edificio, zócalo más oscuro, imposta y cornisa claras con trazo.
   // En realista, el color del edificio algo menos saturado y con el estuco de Poly Haven encima.
@@ -185,6 +230,25 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const lumB = luminance(T.xyz);
   const base = REAL ? mix(vec3(lumB, lumB, lumB), T.xyz, 0.72).mul(texture(tEstuco, uvM).rgb.div(vec3(...MEDIA_PH.painted_plaster_wall))).mul(0.92) : T.xyz;
   let muro = mix(base, base.mul(0.62), step(y.sub(Lm.x), 0.9).mul(float(1).sub(hist)));
+  if (REAL) {
+    const sx = u.add(D.x.mul(97));
+    // manchas grandes de tono (repintados, sol), suciedad y humedad que sube del suelo
+    muro = muro.mul(mx_noise_float(vec3(sx.mul(0.18), y.mul(0.12), D.x.mul(9))).mul(0.09).add(1));
+    const hum = float(1).sub(smoothstep(0.4, 2.2, y.sub(Lm.x).add(mx_noise_float(vec3(sx.mul(0.9), 0, 3)).mul(0.6))));
+    muro = mix(muro, muro.mul(vec3(0.66, 0.64, 0.6)), hum.mul(0.55).mul(float(1).sub(hist)));
+    // churretes bajo los alféizares
+    const bajoV = sueloV.sub(fy);
+    const chorro = cajaS(xu, anchoV.mul(0.42)).mul(step(0, bajoV)).mul(float(1).sub(smoothstep(0, 1.6, bajoV))).mul(arriba).mul(hayV).mul(noIg);
+    const vetas = mx_noise_float(vec3(sx.mul(6), y.mul(0.35), 1)).mul(0.5).add(0.5);
+    muro = mix(muro, muro.mul(0.72), chorro.mul(vetas).mul(0.6));
+    // desconchones: el enlucido caído deja ver el ladrillo
+    const nd = mx_noise_float(vec3(sx.mul(0.55), y.mul(0.55), D.x.mul(31)));
+    const desc = smoothstep(0.5, 0.53, nd).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
+    const ladrillo = mix(vec3(0.5, 0.3, 0.22), vec3(0.42, 0.36, 0.32), step(0.88, fract(y.div(0.075)))).mul(fract(sx.div(0.25).add(floor(y.div(0.075)).mul(0.5))).step(0.92).mul(0.3).add(0.7));
+    muro = mix(muro, ladrillo, desc);
+    const bordeDesc = smoothstep(0.47, 0.5, nd).sub(desc).max(0).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
+    muro = mix(muro, muro.mul(0.8), bordeDesc.mul(0.6));
+  }
   // sillares dibujados en los históricos
   const sv = fract(y.div(0.55)), su = fract(u.div(1.1).add(floor(y.div(0.55)).mul(0.5)));
   const junta = max(float(1).sub(smoothstep(0, 0.06, min(sv, float(1).sub(sv)))), float(1).sub(smoothstep(0, 0.03, min(su, float(1).sub(su)))));
@@ -216,11 +280,13 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   color = mix(color, vidrieraC, enGotica);
   color = mix(color, vec3(0.97, 0.9, 0.72), parteluzG);
   color = mix(color, vec3(0.98, 0.96, 0.9), enMarco);
-  color = mix(color, vidrio, enVentana);
-  color = mix(color, colPersiana, enPersiana);
-  color = mix(color, vec3(0.97, 0.96, 0.92), cruz.mul(float(1).sub(enPersiana)));
-  color = mix(color, colTienda, enTienda);
+  if (REAL) color = mix(color, base.mul(sombraCanto), enVentana); // canto del hueco
+  color = mix(color, vidrio, enCristal);
+  color = mix(color, REAL ? vec3(Lm.z, Lm.w, T.w).mul(lamasB) : colPersiana, enPersianaB);
+  color = mix(color, vec3(0.97, 0.96, 0.92), cruz.mul(float(1).sub(enPersianaB)));
+  color = mix(color, REAL ? mix(escaparate, colTienda, metal) : colTienda, enTienda);
   color = mix(color, rayas, enToldo);
+  if (REAL) color = mix(mix(color, colRot, enRotulo), vec3(0.95, 0.93, 0.86), letras.mul(enRotulo));
   const trazoG = ojival(xu, gy.add(0.32), wG.add(0.66), hG).mul(cabe).sub(ojival(xu, gy.add(0.25), wG.add(0.5), hG).mul(cabe)).max(0);
   const trazo = max(max(max(trazoV, trazoT), trazoC), trazoG);
   // El trazo de dibujo es negro; en realista, solo la sombra del hueco (jamba y alféizar).
@@ -228,7 +294,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
 
   const matMuro = toon(color, { side: THREE.DoubleSide });
   if (REAL) {
-    const cristal = enVentana.mul(float(1).sub(enPersiana)).mul(float(1).sub(cruz)).max(enGotica);
+    const cristal = enCristal.mul(float(1).sub(enPersianaB)).mul(float(1).sub(cruz)).max(enGotica).max(enTienda.mul(float(1).sub(metal)));
     matMuro.roughnessNode = mix(float(0.92), float(0.12), cristal);
     matMuro.normalNode = normalMap(texture(tEstucoN, uvM), vec2(0.6, 0.6));
   }
@@ -241,6 +307,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   g.setAttribute('datos', new THREE.Float32BufferAttribute(dat, 4));
   g.setAttribute('tinte', new THREE.Float32BufferAttribute(tin, 4));
   g.setAttribute('limites', new THREE.Float32BufferAttribute(lim, 4));
+  g.setAttribute('tang', new THREE.Float32BufferAttribute(tan, 2));
   g.setIndex(idx);
   g.computeBoundingSphere();
   const muros = new THREE.Mesh(g, matMuro);
@@ -270,6 +337,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const grupo = new THREE.Group();
   grupo.add(muros, tejados);
   if (balcones.length) grupo.add(...crearBalcones(balcones));
+  if (REAL) grupo.add(...crearRelieves(huecos, cornisas));
   console.log(`[Reina] ${dibujar.length} volúmenes, ${idx.length / 6} fachadas, ${balcones.length} balcones`);
 
   // Colisiones: contornos de todos los edificios a pie de calle.
@@ -352,4 +420,37 @@ function crearBalcones(lista) {
   });
   for (const x of [mL, mF]) { x.castShadow = true; x.receiveShadow = true; x.computeBoundingSphere(); }
   return [mL, mF];
+}
+
+// ---------- Relieves de piedra (realista): recercados de las ventanas, alféizares y cornisas ----------
+function crearRelieves(huecos, cornisas) {
+  const piedra = new THREE.MeshStandardNodeMaterial({ color: '#e9e1cf', roughness: 0.85 });
+  const piedraH = new THREE.MeshStandardNodeMaterial({ color: '#d9c39a', roughness: 0.9 });
+  // Recercado: dos jambas y un dintel con algo más de vuelo; alféizar aparte (no en los balcones).
+  const jI = new THREE.BoxGeometry(0.14, 1, 0.05); jI.translate(-0.5, 0.5, 0.025);
+  const jD = jI.clone(); jD.translate(1, 0, 0);
+  const dintel = new THREE.BoxGeometry(1, 1, 0.08); dintel.translate(0, 0, 0.04);
+  const alfe = new THREE.BoxGeometry(1, 0.07, 0.13); alfe.translate(0, -0.035, 0.065);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), v = new THREE.Vector3();
+  const lista = [];
+  const instancias = (geo, items, mat, poner) => {
+    if (!items.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, items.length);
+    items.forEach((h, i) => { poner(h); q.setFromEuler(e.set(0, h.ang, 0)); m.compose(v, q, sc); im.setMatrixAt(i, m); });
+    im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); lista.push(im);
+  };
+  for (const hist of [false, true]) {
+    const mat = hist ? piedraH : piedra, hs = huecos.filter(h => h.hist === hist);
+    // jambas (geometría de ancho 1 → se reparte con la escala x; el grosor real lo corrige un ajuste)
+    const jambas = mezclarGeometrias([jI, jD]);
+    instancias(jambas, hs, mat, h => { v.set(h.x, h.y - 0.07, h.z); sc.set(h.ancho + 0.14, h.alto + 0.14, 1); });
+    instancias(dintel, hs, mat, h => { v.set(h.x, h.y + h.alto + 0.07, h.z); sc.set(h.ancho + 0.5, 0.2, 1); });
+    instancias(alfe, hs.filter(h => h.alfeizar), mat, h => { v.set(h.x, h.y - 0.02, h.z); sc.set(h.ancho + 0.42, 1, 1); });
+    // Cornisa: moldura con vuelo de 30 cm y su sombra debajo.
+    const cs = cornisas.filter(c => c.hist === hist);
+    const gC = new THREE.BoxGeometry(1, 0.32, 0.3); gC.translate(0, 0, 0.15);
+    const gC2 = new THREE.BoxGeometry(1, 0.12, 0.16); gC2.translate(0, -0.22, 0.08);
+    instancias(mezclarGeometrias([gC, gC2]), cs, mat, c => { v.set(c.x, c.y + 0.05, c.z); sc.set(c.largo, 1, 1); });
+  }
+  return lista;
 }
