@@ -1,9 +1,9 @@
 // Suelo en estilo dibujo: colores planos según la máscara de OpenStreetMap (plaza, calzada, césped),
 // juntas de losas dibujadas y bordillos; la ortofoto PNOA solo matiza el tono muy suavemente.
 import * as THREE from '../lib/three.js';
-import { textura, toon } from './util.js';
+import { textura, toon, esRealista, texturaPH, MEDIA_PH } from './util.js';
 
-const { texture, positionWorld, vec2, vec3, float, mix, smoothstep, fract, max, min, clamp, luminance, fwidth, hash, floor } = THREE.TSL;
+const { texture, positionWorld, vec2, vec3, float, mix, smoothstep, fract, max, min, clamp, luminance, fwidth, hash, floor, normalMap } = THREE.TSL;
 
 export async function crearSuelo(zona) {
   const o = zona.orto;
@@ -26,9 +26,14 @@ export async function crearSuelo(zona) {
   const aa = max(fwidth(px.div(1.2)), 0.004).mul(1.5);
   const junta = max(float(1).sub(smoothstep(0.0, aa.add(0.015), min(ju, float(1).sub(ju)))), float(1).sub(smoothstep(0.0, aa.add(0.02), min(jv, float(1).sub(jv)))));
   const vari = hash(floor(px.div(1.2)).add(fila.mul(97))).mul(0.06);
-  const losa = vec3(0.74, 0.69, 0.6).mul(float(0.97).add(vari)).mul(mix(float(1), float(0.78), junta));
+  const REAL = esRealista();
+  // Realista: losas grandes y asfalto de Poly Haven (piedra caliza clara en las plazas, como la de la Reina).
+  const tL = REAL ? texturaPH('large_floor_tiles_02') : null, tA = REAL ? texturaPH('asphalt_02') : null;
+  const uvL = p.div(1.9), uvA = p.div(3.5);
+  const detL = REAL ? texture(tL, uvL).rgb.div(vec3(...MEDIA_PH.large_floor_tiles_02)) : null;
+  const losa = REAL ? vec3(0.5, 0.47, 0.42).mul(mix(vec3(1, 1, 1), detL, 0.85)) : vec3(0.74, 0.69, 0.6).mul(float(0.97).add(vari)).mul(mix(float(1), float(0.78), junta));
 
-  const asfalto = vec3(0.30, 0.31, 0.35);
+  const asfalto = REAL ? texture(tA, uvA).rgb.mul(1.25) : vec3(0.30, 0.31, 0.35);
   const cesped = mix(vec3(0.36, 0.66, 0.2), vec3(0.42, 0.72, 0.24), hash(floor(p.x.div(2)).add(floor(p.y.div(2)).mul(31))).mul(0.5));
   const agua2 = vec3(0.3, 0.65, 0.9);
 
@@ -43,7 +48,13 @@ export async function crearSuelo(zona) {
 
   const geo = new THREE.PlaneGeometry(4000, 4000, 1, 1);
   geo.rotateX(-Math.PI / 2);
-  const suelo = new THREE.Mesh(geo, toon(color));
+  const mat = toon(color);
+  if (REAL) {
+    const tLN = texturaPH('large_floor_tiles_02', 'nor_gl'), tAN = texturaPH('asphalt_02', 'nor_gl');
+    mat.normalNode = normalMap(mix(texture(tLN, uvL), texture(tAN, uvA), calzada), vec2(0.8, 0.8));
+    mat.roughnessNode = mix(float(0.8), float(0.93), calzada);
+  }
+  const suelo = new THREE.Mesh(geo, mat);
   suelo.receiveShadow = true;
   suelo.name = 'suelo';
   return { malla: suelo, orto };

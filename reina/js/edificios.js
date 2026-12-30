@@ -3,9 +3,9 @@
 // balcones de forja, comercios en planta baja y medianeras ciegas, todo con trazo negro dibujado.
 // El color del tejado (teja o azotea) se decide mirando la ortofoto PNOA real.
 import * as THREE from '../lib/three.js';
-import { azar, dentro, centro, caja, Rejilla, mezclarGeometrias, toon } from './util.js';
+import { azar, dentro, centro, caja, Rejilla, mezclarGeometrias, toon, esRealista, texturaPH, MEDIA_PH } from './util.js';
 
-const { texture, attribute, uv, positionWorld, vec2, vec3, float, mix, step, smoothstep, fract, floor, abs, min, max, hash, fwidth } = THREE.TSL;
+const { texture, attribute, uv, positionWorld, vec2, vec3, float, mix, step, smoothstep, fract, floor, abs, min, max, hash, fwidth, luminance, normalMap } = THREE.TSL;
 
 // Paleta de fachadas de dibujo: colores vivos inspirados en Ciutat Vella.
 const PALETA = ['#f2c46d', '#f4a582', '#f7dc9c', '#e98f6f', '#f6e7c8', '#9fd3c7', '#f3b5b8', '#e8c07d', '#c9e4a6', '#f9d48b', '#d7b7e8', '#f0a868'].map(c => new THREE.Color(c));
@@ -158,7 +158,9 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const colPersiana = vec3(Lm.z, Lm.w, T.w).mul(lamas);
   // Vidrio de dibujo: azul claro con el típico reflejo en diagonal.
   const diag = fract(xu.add(fy).mul(0.9).add(rv));
-  const vidrio = mix(vec3(0.38, 0.62, 0.86), vec3(0.75, 0.9, 1.0), step(diag, 0.18));
+  const REAL = esRealista();
+  // Realista: cristal oscuro que refleja el cielo, más claro arriba; dibujo: azul claro con reflejo en diagonal.
+  const vidrio = REAL ? mix(vec3(0.035, 0.045, 0.06), vec3(0.2, 0.25, 0.31), smoothstep(0.2, 1.0, fy.sub(sueloV).div(altoV)).mul(0.7).add(step(diag, 0.12).mul(0.3))) : mix(vec3(0.38, 0.62, 0.86), vec3(0.75, 0.9, 1.0), step(diag, 0.18));
   const cruz = max(cajaS(xu, float(0.035)), cajaS(cy, float(0.035))).mul(enVentana);
 
   // Planta baja: escaparates, portales y persianas metálicas.
@@ -177,7 +179,11 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const rayas = mix(vec3(0.85, 0.2, 0.2), vec3(0.97, 0.95, 0.9), step(0.5, fract(u.mul(1.6))));
 
   // Muro: color plano del edificio, zócalo más oscuro, imposta y cornisa claras con trazo.
-  const base = T.xyz;
+  // En realista, el color del edificio algo menos saturado y con el estuco de Poly Haven encima.
+  const tEstuco = REAL ? texturaPH('painted_plaster_wall') : null, tEstucoN = REAL ? texturaPH('painted_plaster_wall', 'nor_gl') : null;
+  const uvM = vec2(u.add(D.x.mul(17)), y).div(2.6);
+  const lumB = luminance(T.xyz);
+  const base = REAL ? mix(vec3(lumB, lumB, lumB), T.xyz, 0.72).mul(texture(tEstuco, uvM).rgb.div(vec3(...MEDIA_PH.painted_plaster_wall))).mul(0.92) : T.xyz;
   let muro = mix(base, base.mul(0.62), step(y.sub(Lm.x), 0.9).mul(float(1).sub(hist)));
   // sillares dibujados en los históricos
   const sv = fract(y.div(0.55)), su = fract(u.div(1.1).add(floor(y.div(0.55)).mul(0.5)));
@@ -217,9 +223,15 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   color = mix(color, rayas, enToldo);
   const trazoG = ojival(xu, gy.add(0.32), wG.add(0.66), hG).mul(cabe).sub(ojival(xu, gy.add(0.25), wG.add(0.5), hG).mul(cabe)).max(0);
   const trazo = max(max(max(trazoV, trazoT), trazoC), trazoG);
-  color = mix(color, vec3(0.05, 0.04, 0.06), trazo);
+  // El trazo de dibujo es negro; en realista, solo la sombra del hueco (jamba y alféizar).
+  color = REAL ? mix(color, color.mul(0.42), trazo.mul(0.85)) : mix(color, vec3(0.05, 0.04, 0.06), trazo);
 
   const matMuro = toon(color, { side: THREE.DoubleSide });
+  if (REAL) {
+    const cristal = enVentana.mul(float(1).sub(enPersiana)).mul(float(1).sub(cruz)).max(enGotica);
+    matMuro.roughnessNode = mix(float(0.92), float(0.12), cristal);
+    matMuro.normalNode = normalMap(texture(tEstucoN, uvM), vec2(0.6, 0.6));
+  }
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

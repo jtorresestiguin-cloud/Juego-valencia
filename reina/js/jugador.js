@@ -14,6 +14,8 @@ export class Jugador {
     this.teclas = new Set();
     this.toque = { mover: null, mirar: null, vx: 0, vz: 0 };
     this.paso = 0;
+    // Cuerpo visible (avatar realista) y vista: 'tercera' (cámara detrás) o 'primera'.
+    this.cuerpo = null; this.vista = 'tercera'; this.rumbo = 0; this.distCam = 3.4;
 
     // Segmentos de los edificios en una rejilla.
     this.rej = new Rejilla(10);
@@ -27,15 +29,20 @@ export class Jugador {
     addEventListener('keydown', e => {
       this.teclas.add(e.code);
       if (e.code === 'KeyC' && !this.pausa) this.cambiarModo();
+      if (e.code === 'KeyV' && !this.pausa && this.cuerpo) this.vista = this.vista === 'tercera' ? 'primera' : 'tercera';
     });
     addEventListener('keyup', e => this.teclas.delete(e.code));
     addEventListener('blur', () => this.teclas.clear());
     dom.addEventListener('click', () => { if (!this.esTactil && document.pointerLockElement !== dom) dom.requestPointerLock?.(); });
     addEventListener('mousemove', e => {
       if (document.pointerLockElement !== dom || this.pausa) return;
+      this.ultimoRaton = performance.now();
       this.yaw -= e.movementX * 0.0022; this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022, -1.35, 1.35);
     });
-    addEventListener('wheel', e => { if (this.modo === 'dron') this.dron.dist = THREE.MathUtils.clamp(this.dron.dist * (1 + Math.sign(e.deltaY) * 0.1), 30, 500); }, { passive: true });
+    addEventListener('wheel', e => {
+      if (this.modo === 'dron') this.dron.dist = THREE.MathUtils.clamp(this.dron.dist * (1 + Math.sign(e.deltaY) * 0.1), 30, 500);
+      else this.distCam = THREE.MathUtils.clamp(this.distCam * (1 + Math.sign(e.deltaY) * 0.1), 1.8, 9);
+    }, { passive: true });
     this.instalarTactil();
   }
 
@@ -88,6 +95,7 @@ export class Jugador {
 
   actualizar(dt) {
     if (this.pausa) { this.teclas.clear(); this.toque.vx = this.toque.vz = 0; }
+    if (this.coche) return; // conduciendo: el tráfico mueve el coche y la cámara (coches.js)
     const k = this.teclas;
     let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.toque.vz;
     let l = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.toque.vx;
@@ -113,7 +121,36 @@ export class Jugador {
     this.paso += rapidez * dt * 1.9;
     const balanceo = this.modo === 'pie' ? Math.sin(this.paso * 2) * 0.035 * Math.min(1, rapidez / 1.6) : 0;
 
-    if (this.modo === 'pie') {
+    const cuerpo = this.cuerpo;
+    if (cuerpo) {
+      cuerpo.obj.visible = this.modo === 'dron' || this.vista === 'tercera';
+      cuerpo.obj.position.set(this.pos.x, 0, this.pos.z);
+      // El cuerpo gira hacia donde anda; quieto, mantiene el rumbo.
+      if (rapidez > 0.25) {
+        const obj = Math.atan2(this.vel.x, this.vel.z);
+        let d = obj - this.rumbo; d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.rumbo += d * Math.min(1, dt * 10);
+      }
+      cuerpo.obj.rotation.y = this.rumbo;
+      if (rapidez > 3.2) cuerpo.poner('correr', 0.25, Math.min(1.5, rapidez / 4.6));
+      else if (rapidez > 0.25) cuerpo.poner('andar', 0.25, Math.max(0.7, Math.min(1.4, rapidez / 1.5)));
+      else cuerpo.poner('quieto', 0.35);
+      cuerpo.actualizar(dt);
+    }
+    if (this.modo === 'pie' && cuerpo && this.vista === 'tercera') {
+      // Cámara detrás del hombro: gira con el ratón y se acerca si una pared se interpone.
+      const p = THREE.MathUtils.clamp(this.pitch, -0.75, 0.55);
+      const ox = this.pos.x, oz = this.pos.z, oy = 1.62;
+      const hx = -Math.sin(this.yaw) * Math.cos(p), hz = -Math.cos(this.yaw) * Math.cos(p), hy = Math.sin(p);
+      let d = this.distCam;
+      const tx = ox - hx * d, tz = oz - hz * d;
+      for (const [ax, az, bx, bz] of this.rej.cerca((ox + tx) / 2, (oz + tz) / 2, d / 2 + 1)) {
+        const t = cruce(ox, oz, tx, tz, ax, az, bx, bz);
+        if (t !== null) d = Math.min(d, Math.max(0.6, t * d - 0.35));
+      }
+      this.cam.position.set(ox - hx * d + Math.cos(this.yaw) * 0.35, Math.max(0.4, oy - hy * d + 0.18), oz - hz * d - Math.sin(this.yaw) * 0.35);
+      this.cam.rotation.set(p, this.yaw, 0, 'YXZ');
+    } else if (this.modo === 'pie') {
       this.cam.position.set(this.pos.x, 1.66 + balanceo, this.pos.z);
       this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     } else {
@@ -123,4 +160,12 @@ export class Jugador {
       this.cam.lookAt(this.pos.x, 8, this.pos.z);
     }
   }
+}
+
+// Cruce de dos segmentos en el plano: fracción a lo largo del primero, o null si no se cruzan.
+function cruce(ax, az, bx, bz, cx, cz, dx, dz) {
+  const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((cx - ax) * sz - (cz - az) * sx) / den, u = ((cx - ax) * rz - (cz - az) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
 }

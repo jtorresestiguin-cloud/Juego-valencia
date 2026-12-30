@@ -11,17 +11,20 @@
 <canvas id="lienzo"></canvas>
 
 <div id="hud" hidden>
-  <div id="titulo"><b>Ciutat Vella</b><span>València · prototipo de dibujos animados</span></div>
+  <div id="titulo"><b>Ciutat Vella</b><span id="subtitulo">València · paseo por la Ciutat Vella</span></div>
   <div id="lugar"></div>
   <div id="mision" hidden></div>
   <div id="estado"><span id="motor"></span> · <span id="fps"></span></div>
+  <div id="naranjas" hidden></div>
+  <div id="velocimetro" hidden></div>
   <div id="cartera"><span id="dinero">40,00 €</span><div id="energia" title="Energía"><i id="energia-barra"></i></div></div>
   <canvas id="minimapa" width="168" height="168" aria-label="Minimapa: toca para abrir el mapa"></canvas>
   <div id="aviso" hidden></div>
+  <div id="avisoCoche" hidden><kbd>E</kbd> Subir al coche</div>
   <div id="brindis"></div>
   <div id="botones"><button id="b-mochila">Mochila</button><button id="b-mapa">Mapa</button><button id="b-dron" aria-label="Cambiar a vista de dron">Dron</button></div>
   <div id="ayuda">
-    <span class="pc"><kbd>Clic</kbd> mirar · <kbd>W A S D</kbd> andar · <kbd>Mayús</kbd> correr · <kbd>E</kbd> entrar en un local · <kbd>I</kbd> mochila · <kbd>M</kbd> mapa · <kbd>C</kbd> dron · <kbd>G</kbd> colores planos</span>
+    <span class="pc"><kbd>Clic</kbd> mirar · <kbd>W A S D</kbd> andar · <kbd>Mayús</kbd> correr · <kbd>E</kbd> local o coche · <kbd>I</kbd> mochila · <kbd>M</kbd> mapa · <kbd>C</kbd> dron · <kbd>V</kbd> vista · <kbd>Rueda</kbd> acercar</span>
     <span class="movil">Izquierda: andar · Derecha: mirar · Toca el aviso para entrar en un local</span>
   </div>
 </div>

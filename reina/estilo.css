@@ -21,9 +21,9 @@ kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: r
 #minimapa { pointer-events: auto; position: absolute; right: 14px; top: 78px; width: 140px; height: 140px; cursor: pointer; filter: drop-shadow(0 3px 0 rgba(28,27,34,.9)); }
 
 /* Aviso para entrar en un local y mensajes breves. */
-#aviso { pointer-events: auto; position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 9px 16px; border-radius: 16px; background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; box-shadow: 0 4px 0 #1c1b22; text-shadow: none; font: 600 16px system-ui; cursor: pointer; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; animation: salto .5s ease-out; }
+#aviso, #avisoCoche { pointer-events: auto; position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 9px 16px; border-radius: 16px; background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; box-shadow: 0 4px 0 #1c1b22; text-shadow: none; font: 600 16px system-ui; cursor: pointer; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; animation: salto .5s ease-out; }
 #aviso small { opacity: .6; margin-left: 4px; }
-#aviso kbd { background: #1c1b22; color: #fff; border: 0; }
+#aviso kbd, #avisoCoche kbd { background: #1c1b22; color: #fff; border: 0; }
 @keyframes salto { from { transform: translate(-50%, 12px); opacity: 0; } }
 #brindis { position: absolute; left: 50%; top: 70px; transform: translate(-50%, -10px); padding: 8px 16px; border-radius: 14px; background: #1c1b22; color: #fff; font: 600 15px system-ui; opacity: 0; transition: opacity .25s, transform .25s; text-shadow: none; max-width: 90vw; text-align: center; }
 #brindis.ver { opacity: 1; transform: translate(-50%, 0); }
@@ -82,4 +82,7 @@ kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: r
 button.grande { padding: 10px 18px; border-radius: 14px; border: 3px solid #1c1b22; background: #5fd35f; color: #1c1b22; font: 900 16px system-ui; cursor: pointer; box-shadow: 0 4px 0 #1c1b22; }
 #aviso.npc { background: #ffd23a; }
 @media (max-width: 600px) { #mision { width: 190px; top: 60px; font-size: 12px; } }
-#mision[hidden], #aviso[hidden] { display: none; }
+#mision[hidden], #aviso[hidden], #avisoCoche[hidden] { display: none; }
+
+#naranjas { position: absolute; right: 16px; top: 72px; padding: 4px 10px; border-radius: 14px; background: #fffdf6; color: #1c1b22; border: 3px solid #1c1b22; font: 800 14px system-ui; box-shadow: 0 3px 0 #1c1b22; }
+#velocimetro { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); padding: 6px 14px; border-radius: 16px; background: rgba(16,16,20,.72); color: #fff; font: 800 22px system-ui; letter-spacing: .5px; }

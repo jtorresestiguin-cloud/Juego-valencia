@@ -79,7 +79,7 @@ export class Tiendas {
     }
     // Local más cercano delante del jugador.
     let mejor = null, dmin = 2.4;
-    if (j.modo === 'pie' && !this.abierta) {
+    if (j.modo === 'pie' && !j.coche && !this.abierta) {
       const p = j.pos;
       for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
         for (const l of this.celdas.get(this.clave(p.x + i * 8, p.z + k * 8)) || []) {

@@ -20,6 +20,16 @@ export function textura(url, { color = false, repetir = true, flipY = true } = {
   }, undefined, mal));
 }
 
+// Textura de Poly Haven para el modo realista (se carga en segundo plano) y su color medio lineal,
+// para usarla como «detalle» que multiplica el color propio de cada superficie sin cambiarlo.
+const cargadorYa = new THREE.TextureLoader();
+export const MEDIA_PH = { painted_plaster_wall: [0.414, 0.373, 0.357], large_floor_tiles_02: [0.182, 0.185, 0.173], asphalt_02: [0.102, 0.101, 0.088] };
+export function texturaPH(nombre, mapa = 'diff') {
+  const t = cargadorYa.load(`texturas/ph/${nombre}_${mapa}.jpg`);
+  t.colorSpace = mapa === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+  return t;
+}
 // Juego PBR de Poly Haven reducido: color, normal (OpenGL) y ARM (oclusión, rugosidad, metal).
 export async function pbr(nombre) {
   const [color, normal, arm] = await Promise.all([
@@ -82,9 +92,13 @@ export function rampaToon() {
   rampa.generateMipmaps = false; rampa.needsUpdate = true;
   return rampa;
 }
-// Material de dibujo: color plano (o nodo TSL) con sombreado de 3 tonos.
+// Estilo de la ciudad: realista (materiales físicos con luz suave) o de dibujo (3 tonos).
+let REALISTA = false;
+export const fijarRealista = v => { REALISTA = !!v; };
+export const esRealista = () => REALISTA;
+// Material de la ciudad: color (o nodo TSL) con sombreado de 3 tonos en dibujo, o material físico mate en realista.
 export function toon(color, extra = {}) {
-  const m = new THREE.MeshToonNodeMaterial({ gradientMap: rampaToon(), ...extra });
+  const m = REALISTA ? new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0, ...extra }) : new THREE.MeshToonNodeMaterial({ gradientMap: rampaToon(), ...extra });
   if (color && color.isNode) m.colorNode = color; else m.color = new THREE.Color(color ?? '#ffffff');
   return m;
 }

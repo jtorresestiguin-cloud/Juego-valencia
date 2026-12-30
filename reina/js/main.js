@@ -2,7 +2,7 @@
 // zona pequeña y muy cuidada + datos reales (OSM, PNOA, arbolado municipal) + monumentos modelados a medida
 // + three.js con WebGPU (y WebGL2 de respaldo), sombreado de 3 tonos, trazo negro y cielo de dibujo.
 import * as THREE from '../lib/three.js';
-import { Rejilla, caja, dentro, fijarAnisotropia } from './util.js';
+import { Rejilla, caja, dentro, fijarAnisotropia, fijarRealista } from './util.js';
 import { crearSuelo } from './suelo.js';
 import { crearEdificios } from './edificios.js';
 import { crearVegetacion } from './vegetacion.js';
@@ -17,6 +17,10 @@ import { Gente } from './personajes.js';
 import { cargarPersona } from './persona3d.js';
 import { crearGente2D } from './gente2d.js';
 import { Misiones } from './misiones.js';
+import { persona } from './realista.js';
+import { GenteReal } from './gentereal.js';
+import { Naranjas } from './naranjas.js';
+import { Trafico } from './coches.js';
 
 const excluidoDibujo = b => exD1(b) || excluidoDibujo2(b);
 const excluidoColision = b => exC1(b) || excluidoColision2(b);
@@ -24,6 +28,8 @@ const excluidoColision = b => exC1(b) || excluidoColision2(b);
 const $ = id => document.getElementById(id);
 const progreso = (t, f) => { $('cargando').textContent = t; $('progreso').style.width = `${Math.round(f * 100)}%`; };
 const params = new URLSearchParams(location.search);
+// Estilo: realista por defecto; ?dibujos para la versión de dibujos animados.
+const REAL = !params.has('dibujos') && !params.has('3d') && !params.has('piezas') && !params.has('amarillo');
 const calidad = params.get('q') || (matchMedia('(pointer: coarse)').matches ? 'media' : 'alta');
 
 async function arrancar() {
@@ -34,7 +40,9 @@ async function arrancar() {
   const webgpu = !!renderer.backend.isWebGPUBackend;
   renderer.setPixelRatio(Math.min(devicePixelRatio, calidad === 'alta' ? 2 : calidad === 'media' ? 1.5 : 1));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = THREE.NoToneMapping; // colores de dibujo tal cual
+  fijarRealista(REAL);
+  if (REAL) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; }
+  else renderer.toneMapping = THREE.NoToneMapping; // colores de dibujo tal cual
   renderer.shadowMap.enabled = calidad !== 'baja';
   renderer.shadowMap.type = THREE.PCFShadowMap;
   fijarAnisotropia(calidad === 'baja' ? 2 : 8);
@@ -50,24 +58,24 @@ async function arrancar() {
   progreso('Cielo', 0.2);
   const { positionWorldDirection, mix: mixT, vec3: v3, smoothstep: sm, max: mx } = THREE.TSL;
   const altura = mx(positionWorldDirection.y, 0);
-  escena.backgroundNode = mixT(v3(0.66, 0.85, 0.97), v3(0.2, 0.52, 0.92), sm(0.0, 0.55, altura));
-  escena.add(crearNubes());
+  escena.backgroundNode = REAL ? mixT(v3(0.78, 0.86, 0.93), v3(0.32, 0.55, 0.85), sm(0.0, 0.6, altura)) : mixT(v3(0.66, 0.85, 0.97), v3(0.2, 0.52, 0.92), sm(0.0, 0.55, altura));
+  if (!REAL) escena.add(crearNubes());
   const dirSol = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
 
-  const sol = new THREE.DirectionalLight(0xfff4e0, 2.4);
+  const sol = new THREE.DirectionalLight(0xfff4e0, REAL ? 3.2 : 2.4);
   sol.castShadow = true;
   const tamSombra = calidad === 'alta' ? 4096 : 2048;
   sol.shadow.mapSize.set(tamSombra, tamSombra);
   const S = 110;
   Object.assign(sol.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 700 });
-  sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = 1;
+  sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = REAL ? 3 : 1;
   escena.add(sol, sol.target);
   // Sombras de color, no oscuras: hemisferio con suelo violeta y un relleno frío desde el lado contrario al sol.
-  escena.add(new THREE.HemisphereLight(0xe2ecff, 0xb6a8b8, 1.1));
-  const relleno = new THREE.DirectionalLight(0xa9b8ff, 0.35);
+  escena.add(REAL ? new THREE.HemisphereLight(0xdfe9f5, 0x9c8f7c, 1.25) : new THREE.HemisphereLight(0xe2ecff, 0xb6a8b8, 1.1));
+  const relleno = new THREE.DirectionalLight(REAL ? 0xc8d4ea : 0xa9b8ff, REAL ? 0.25 : 0.35);
   relleno.position.set(-dirSol.x * 100, 60, -dirSol.z * 100);
   escena.add(relleno);
-  escena.fog = new THREE.Fog(0xa8d8f8, 320, 1100);
+  escena.fog = REAL ? new THREE.Fog(0xc4d2de, 180, 900) : new THREE.Fog(0xa8d8f8, 320, 1100);
 
   progreso('Suelo de la plaza', 0.3);
   const suelo = await crearSuelo(zona);
@@ -142,13 +150,23 @@ async function arrancar() {
   progreso('Paseantes y vendedores', 0.86);
   const misiones = new Misiones(escena, tiendas, buscarLibre);
   // Personajes: dibujos 2D por defecto; ?3d para el muñeco de Blender, ?piezas para las figuras simples.
-  const usar2d = !params.has('3d') && !params.has('piezas');
+  const usar2d = !REAL && !params.has('3d') && !params.has('piezas');
   const nGente = (calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40);
-  const modelo = usar2d || params.has('piezas') ? null : await Promise.all([cargarPersona('modelos/persona.bin'), cargarPersona('modelos/persona_lejos.bin')])
+  const modelo = REAL || usar2d || params.has('piezas') ? null : await Promise.all([cargarPersona('modelos/persona.bin'), cargarPersona('modelos/persona_lejos.bin')])
     .catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
   const dibujo = usar2d ? crearGente2D(nGente + mon2.puestos.length * 2 + 10, params.has('amarillo') ? 'amarillo' : 'familia') : null;
-  const gente = new Gente(escena, zona, { modelo, dibujo, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
-  mapa.puntos = () => misiones.puntos();
+  const real = REAL ? new GenteReal(escena, { max: calidad === 'alta' ? 28 : calidad === 'media' ? 16 : 8 }) : null;
+  const gente = new Gente(escena, zona, { modelo, dibujo, real, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
+  // Jugador visible en tercera persona y naranjas que recoger.
+  let naranjas = null;
+  if (REAL) {
+    jugador.cuerpo = await persona(params.get('avatar') || 'Male_Adult_08');
+    escena.add(jugador.cuerpo.obj);
+    naranjas = new Naranjas(escena, zona, libre, { aviso: t => { tiendas.brindis(t); $('naranjas').textContent = `🍊 ${naranjas.cogidas} de ${naranjas.total}`; } });
+    $('naranjas').hidden = false; $('naranjas').textContent = `🍊 0 de ${naranjas.total}`; $('minimapa').style.top = '112px';
+  }
+  const trafico = REAL ? new Trafico(escena, zona, jugador, renderer, { n: calidad === 'alta' ? 16 : calidad === 'media' ? 10 : 6, aviso: t => tiendas.brindis(t) }) : null;
+  mapa.puntos = () => [...misiones.puntos(), ...(naranjas ? naranjas.puntos() : [])];
 
   progreso('Compilando sombreadores', 0.9);
   jugador.actualizar(0);
@@ -156,7 +174,7 @@ async function arrancar() {
 
   // Posproceso: trazo negro de dibujo donde cambia la profundidad o la orientación de las superficies.
   let tuberia = null;
-  if (!params.has('sintrazo')) {
+  if (!REAL && !params.has('sintrazo')) {
     try {
       const { pass, mrt, normalView, output, uv, vec2, vec3, vec4, float, abs, max, min, dot, smoothstep, mix, clamp, screenSize, Fn, perspectiveDepthToViewZ, cameraNear, cameraFar, luminance, length, cos, sin, sqrt, pow, mx_noise_float, uniform } = THREE.TSL;
       const uPintura = uniform(1);
@@ -252,9 +270,11 @@ async function arrancar() {
   renderer.setAnimationLoop(() => {
     reloj.update(); const dt = Math.min(reloj.getDelta(), 0.05);
     jugador.actualizar(dt);
+    if (trafico) { trafico.actualizar(dt); trafico.camara(dt); }
     gente.camara = camara; gente.altoPantalla = renderer.domElement.height;
     gente.actualizar(dt, jugador);
     misiones.actualizar(dt, jugador);
+    naranjas?.actualizar(dt, jugador.pos);
     tiendas.actualizar(dt);
     mapa.actualizar(dt);
     // La caja de sombras sigue al jugador (encajada a la rejilla de texeles para que no «tiemble»).
@@ -269,7 +289,7 @@ async function arrancar() {
   });
 
   addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, locales: loc.lista, listo: true };
+  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, locales: loc.lista, listo: true };
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).

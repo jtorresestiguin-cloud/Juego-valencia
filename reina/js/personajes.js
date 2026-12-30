@@ -173,7 +173,7 @@ const matContorno = (() => {
 })();
 
 export class Gente {
-  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [], modelo = null, dibujo = null } = {}) {
+  constructor(escena, zona, { paseantes = 100, puestos = [], especiales = [], modelo = null, dibujo = null, real = null } = {}) {
     this.r = azar(2024);
     this.personas = [];
     // Grafo de calles (vértices de OSM unidos por tramos) para que los paseantes sigan calles reales.
@@ -206,6 +206,7 @@ export class Gente {
 
     this.t = 0;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
+    if (real) { this.real = real; return; }   // personas realistas (gentereal.js)
     if (dibujo) {
       // Personajes dibujados en 2D (gente2d.js): un recorte por persona con sus capas y su paleta.
       this.spr = dibujo;
@@ -343,8 +344,9 @@ export class Gente {
         const ex = jx - p.x, ez = jz - p.z, d = Math.hypot(ex, ez), m = 0.55 * p.a.escala;
         if (d < m && d > 1e-4) { jugador.pos.x = p.x + ex / d * m; jugador.pos.z = p.z + ez / d * m; }
       }
-      if (this.spr) this.pose2d(i, p, anda); else if (this.vat) this.pose(i, p, anda); else this.esqueleto(i, p, anda);
+      if (this.real) p._anda = anda; else if (this.spr) this.pose2d(i, p, anda); else if (this.vat) this.pose(i, p, anda); else this.esqueleto(i, p, anda);
     }
+    if (this.real) { this.real.actualizar(dt, this.personas, jx, jz, this.camara); return; }
     if (this.spr) { this.spr.subir(this.camara, this.altoPantalla); return; }
     if (this.vat) { this.vat.subir(); return; }
     for (const { m, hueso, quien } of this.mallas) {
