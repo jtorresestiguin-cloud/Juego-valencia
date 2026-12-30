@@ -9,16 +9,27 @@ const COLORES = ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#9ea3a8', '#1c1d20', '#2d3036
 let piezas = null;
 function crearPiezas(entorno) {
   const p = {};
-  p.goma = new THREE.MeshStandardNodeMaterial({ color: '#141416', roughness: 0.92 });
-  p.llanta = new THREE.MeshStandardNodeMaterial({ color: '#b9bcc0', roughness: 0.3, metalness: 0.9, envMap: entorno });
-  p.plastico = new THREE.MeshStandardNodeMaterial({ color: '#1d1e21', roughness: 0.7 });
-  p.cristal = new THREE.MeshPhysicalNodeMaterial({ color: '#0d1218', roughness: 0.04, metalness: 0.1, clearcoat: 1, envMap: entorno, envMapIntensity: 1.2, side: THREE.DoubleSide });
-  p.faro = new THREE.MeshStandardNodeMaterial({ color: '#f6f4ec', emissive: new THREE.Color('#fff6dc'), emissiveIntensity: 0.6, roughness: 0.15 });
-  p.piloto = new THREE.MeshStandardNodeMaterial({ color: '#8a0f12', emissive: new THREE.Color('#ff1a1a'), emissiveIntensity: 0.35, roughness: 0.2 });
-  p.matricula = new THREE.MeshStandardNodeMaterial({ color: '#f4f4f0', roughness: 0.5 });
+  // Si la escena tiene cielo HDRI (modo realista), los reflejos salen de él; si no, del cielo simple.
+  const env = entorno ? { envMap: entorno } : {};
+  p.goma = new THREE.MeshStandardNodeMaterial({ color: '#161618', roughness: 0.88 });
+  p.llanta = new THREE.MeshStandardNodeMaterial({ color: '#c4c7cb', roughness: 0.22, metalness: 1, ...env });
+  p.disco = new THREE.MeshStandardNodeMaterial({ color: '#6d6f73', roughness: 0.45, metalness: 0.9, ...env });
+  p.plastico = new THREE.MeshStandardNodeMaterial({ color: '#1b1c1f', roughness: 0.62 });
+  p.junta = new THREE.MeshBasicNodeMaterial({ color: '#0b0b0c' });
+  p.plasticoD = new THREE.MeshStandardNodeMaterial({ color: '#111113', roughness: 0.8, side: THREE.DoubleSide });
+  p.cromo = new THREE.MeshStandardNodeMaterial({ color: '#e8eaee', roughness: 0.08, metalness: 1, ...env });
+  p.cristal = new THREE.MeshPhysicalNodeMaterial({ color: '#0a0e13', roughness: 0.02, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0, ior: 1.5, reflectivity: 0.9, ...env, envMapIntensity: 1.4, side: THREE.DoubleSide });
+  p.lente = new THREE.MeshPhysicalNodeMaterial({ color: '#aeb7c1', roughness: 0.04, metalness: 0.85, clearcoat: 1, ...env });
+  p.diurna = new THREE.MeshBasicNodeMaterial({ color: '#f4f8ff' });
+  p.faro = p.lente;
+  p.piloto = new THREE.MeshPhysicalNodeMaterial({ color: '#7a0a0e', emissive: new THREE.Color('#ff1414'), emissiveIntensity: 0.25, roughness: 0.08, clearcoat: 1, ...env });
+  p.intermitente = new THREE.MeshPhysicalNodeMaterial({ color: '#c96a10', roughness: 0.1, clearcoat: 1, ...env });
+  p.matricula = new THREE.MeshStandardNodeMaterial({ map: texturaMatricula(), roughness: 0.4 });
+  p.sombra = new THREE.MeshBasicNodeMaterial({ map: texturaSombra(), transparent: true, depthWrite: false, color: '#000000' });
+  p.sombra.opacityNode = THREE.TSL.texture(p.sombra.map).a.mul(0.75);
   p.pinturas = new Map();
   p.pintura = color => {
-    if (!p.pinturas.has(color)) p.pinturas.set(color, new THREE.MeshPhysicalNodeMaterial({ color, roughness: 0.32, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.06, envMap: entorno }));
+    if (!p.pinturas.has(color)) p.pinturas.set(color, new THREE.MeshPhysicalNodeMaterial({ color, roughness: 0.38, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, ...env }));
     return p.pinturas.get(color);
   };
   // Rueda: neumático (cilindro con canto redondeado) y llanta de 5 radios.
@@ -27,11 +38,41 @@ function crearPiezas(entorno) {
   for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + i / 12 * Math.PI; perfilN.push(new THREE.Vector2(r - 0.05 + Math.cos(a) * 0.05, Math.sin(a) * anchoR / 2)); }
   perfilN.unshift(new THREE.Vector2(0.2, -anchoR / 2)); perfilN.push(new THREE.Vector2(0.2, anchoR / 2));
   p.gNeum = new THREE.LatheGeometry(perfilN, 28); p.gNeum.rotateZ(Math.PI / 2);
-  const llanta = [new THREE.CylinderGeometry(0.215, 0.215, 0.05, 24)];
-  for (let k = 0; k < 5; k++) { const b = new THREE.BoxGeometry(0.05, 0.36, 0.05); b.rotateX(k / 5 * Math.PI * 2); llanta.push(b); }
-  llanta[0].rotateZ(Math.PI / 2);
+  // Llanta: aro, cubo y 10 radios finos; detrás, el disco de freno.
+  const aro = new THREE.TorusGeometry(0.205, 0.018, 8, 32); aro.rotateY(Math.PI / 2);
+  const cubo = new THREE.CylinderGeometry(0.055, 0.065, 0.06, 16); cubo.rotateZ(Math.PI / 2);
+  const llanta = [aro, cubo];
+  for (let k = 0; k < 10; k++) { const b = new THREE.BoxGeometry(0.03, 0.17, 0.022); b.translate(0, 0.12, 0); b.rotateX(k / 10 * Math.PI * 2 + (k % 2) * 0.12); llanta.push(b); }
   p.gLlanta = juntar(llanta);
+  p.gDisco = new THREE.CylinderGeometry(0.15, 0.15, 0.02, 24); p.gDisco.rotateZ(Math.PI / 2);
+  p.gFondo = new THREE.CylinderGeometry(0.2, 0.2, 0.01, 24); p.gFondo.rotateZ(Math.PI / 2);
   return p;
+}
+// Matrícula española genérica: franja azul con la «E» y números al azar (no corresponden a nadie).
+let texMat = null;
+function texturaMatricula() {
+  if (texMat) return texMat;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 110;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, 512, 110);
+  x.fillStyle = '#1d3e9a'; x.fillRect(0, 0, 62, 110);
+  x.fillStyle = '#ffffff'; x.font = 'bold 36px Arial'; x.textAlign = 'center'; x.fillText('E', 31, 92);
+  x.fillStyle = '#ffcc00'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.beginPath(); x.arc(31 + Math.cos(a) * 18, 36 + Math.sin(a) * 18, 3, 0, 7); x.fill(); }
+  x.fillStyle = '#111'; x.font = 'bold 74px Arial'; x.fillText('4271 KLM', 285, 82);
+  x.strokeStyle = '#111'; x.lineWidth = 4; x.strokeRect(2, 2, 508, 106);
+  texMat = new THREE.CanvasTexture(c); texMat.colorSpace = THREE.SRGBColorSpace; texMat.anisotropy = 4;
+  return texMat;
+}
+// Sombra de contacto: rectángulo redondeado muy difuminado.
+let texSom = null;
+function texturaSombra() {
+  if (texSom) return texSom;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const x = c.getContext('2d');
+  x.filter = 'blur(14px)'; x.fillStyle = 'rgba(0,0,0,1)';
+  x.beginPath(); x.roundRect(26, 30, 76, 196, 24); x.fill();
+  texSom = new THREE.CanvasTexture(c);
+  return texSom;
 }
 function juntar(lista) {
   const g = lista.map(x => x.index ? x.toNonIndexed() : x);
@@ -84,7 +125,7 @@ export function crearCoche(entorno, color, tipo = 0) {
   const coche = new THREE.Group();
   const cuerpo = new THREE.Group(); coche.add(cuerpo);
   const ext = (forma, ancho, bisel) => {
-    const g = new THREE.ExtrudeGeometry(forma, { depth: ancho - bisel * 2, bevelEnabled: true, bevelThickness: bisel, bevelSize: bisel * 0.8, bevelSegments: 3, curveSegments: 10 });
+    const g = new THREE.ExtrudeGeometry(forma, { depth: ancho - bisel * 2, bevelEnabled: true, bevelThickness: bisel, bevelSize: bisel * 0.8, bevelSegments: 5, curveSegments: 14 });
     g.translate(0, 0, -(ancho - bisel * 2) / 2);
     g.rotateY(-Math.PI / 2); // el largo queda en z (+z delante)
     return g;
@@ -139,29 +180,71 @@ export function crearCoche(entorno, color, tipo = 0) {
   gC.computeVertexNormals();
   const vidrios = new THREE.Mesh(gC, P.cristal);
   cuerpo.add(vidrios);
-  // Paragolpes, faros, pilotos y matrículas.
+  // ---------- Detalles: paragolpes, parrilla, faros, pilotos, juntas, tiradores, molduras y ruedas ----------
   const caja = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); cuerpo.add(b); return b; };
-  caja(A - 0.1, 0.16, 0.12, P.plastico, 0, 0.3, L / 2 + 0.04);
-  caja(A - 0.1, 0.16, 0.12, P.plastico, 0, 0.3, -L / 2 - 0.04);
+  const zF = L / 2 + 0.07, zT = -L / 2 - 0.07;   // frontal y trasera de la carrocería (con el bisel)
+  // Paragolpes: parte baja de plástico, toma de aire y parrilla con su moldura cromada.
+  caja(A - 0.16, 0.1, 0.1, P.plastico, 0, 0.26, zF - 0.065);
+  caja(A - 0.16, 0.1, 0.1, P.plastico, 0, 0.29, zT + 0.065);
+  caja(A * 0.55, 0.08, 0.03, P.junta, 0, 0.33, zF + 0.035);
+  caja(A * 0.42, 0.11, 0.03, P.plastico, 0, 0.6, zF - 0.005);
+  caja(A * 0.42, 0.012, 0.035, P.cromo, 0, 0.66, zF + 0.005);
+  for (let i = 0; i < 3; i++) caja(A * 0.4, 0.008, 0.032, P.cromo, 0, 0.57 + i * 0.03, zF + 0.004);
+  // Faldones laterales y aletines negros sobre las ruedas.
   for (const s of [-1, 1]) {
-    caja(0.36, 0.11, 0.06, P.faro, s * (A / 2 - 0.3), 0.7, L / 2 + 0.02).rotation.x = -0.35;
-    caja(0.3, 0.12, 0.05, P.piloto, s * (A / 2 - 0.25), 0.8, -L / 2 - 0.06);
-    // retrovisores
-    caja(0.2, 0.12, 0.08, pintura, s * (A / 2 + 0.06), 1.0, L / 2 - 1.15);
+    caja(0.04, 0.1, (ejeD - ejeT) - 0.85, P.plastico, s * (A / 2 + 0.005), 0.25, (ejeD + ejeT) / 2);
+    for (const ez of [ejeD, ejeT]) {
+      const arco = new THREE.Mesh(new THREE.TorusGeometry(rArco + 0.01, 0.025, 6, 20, Math.PI * 0.92), P.plastico);
+      arco.rotation.set(0, Math.PI / 2, 0); arco.rotateZ(Math.PI * 0.04);
+      arco.position.set(s * (A / 2 + 0.005), 0.33, ez); cuerpo.add(arco);
+      // fondo del paso de rueda, negro (que no se vea la carrocería por dentro)
+      const fondo = new THREE.Mesh(new THREE.CylinderGeometry(rArco, rArco, A - 0.5, 18, 1, true, 0, Math.PI), P.plastico);
+      fondo.rotation.set(0, 0, Math.PI / 2); fondo.position.set(0, 0.33, ez); fondo.material = P.plasticoD;
+      cuerpo.add(fondo);
+    }
   }
-  caja(0.52, 0.11, 0.02, P.matricula, 0, 0.45, L / 2 + 0.11);
-  caja(0.52, 0.11, 0.02, P.matricula, 0, 0.55, -L / 2 - 0.085);
-  // Ruedas
+  // Faros: lente con reflector, luz diurna en L e intermitente; pilotos traseros envolventes.
+  for (const s of [-1, 1]) {
+    const fx = s * (A / 2 - 0.27);
+    const lente = caja(0.36, 0.09, 0.08, P.lente, fx, 0.71, zF - 0.09); lente.rotation.x = -0.45; lente.rotation.y = s * 0.12;
+    caja(0.26, 0.014, 0.02, P.diurna, fx, 0.665, zF - 0.06).rotation.y = s * 0.12;
+    caja(0.07, 0.04, 0.03, P.intermitente, s * (A / 2 - 0.08), 0.7, zF - 0.1);
+    const pil = caja(0.4, 0.12, 0.06, P.piloto, s * (A / 2 - 0.24), 0.82, zT + 0.022); pil.rotation.y = -s * 0.1;
+    caja(0.04, 0.11, 0.24, P.piloto, s * (A / 2 + 0.0), 0.82, zT + 0.18);
+    caja(0.05, 0.03, 0.08, P.intermitente, s * (A / 2 + 0.005), 0.72, L / 2 - 0.55);
+    // Retrovisor con su brazo
+    const ret = caja(0.16, 0.1, 0.08, pintura, s * (A / 2 + 0.1), 1.02, L / 2 - 1.12);
+    ret.rotation.y = s * 0.15;
+    caja(0.12, 0.04, 0.06, P.plastico, s * (A / 2 + 0.03), 0.97, L / 2 - 1.1);
+    // Juntas de las puertas (verticales) y tiradores cromados
+    const xJ = s * (A / 2 + 0.003);
+    const zA = L / 2 - 1.05, zB2 = (ejeD + ejeT) / 2 + 0.15, zC = ejeT + rArco + 0.12;
+    for (const zj of [zA, zB2, zC]) caja(0.006, 0.62, 0.008, P.junta, xJ, 0.62, zj);
+    caja(0.006, 0.008, zA - zC, P.junta, xJ, 0.31, (zA + zC) / 2);
+    for (const zt of [zA - 0.25, zB2 - 0.25]) caja(0.025, 0.03, 0.14, P.cromo, s * (A / 2 + 0.012), 0.86, zt);
+    // Moldura cromada de las ventanillas, en la línea de cintura
+    caja(0.012, 0.012, (zA - 0.05) - (zC + 0.05), P.cromo, s * (Ac / 2 + 0.01), 0.955, (zA + zC) / 2);
+  }
+  // Matrículas españolas genéricas
+  caja(0.52, 0.11, 0.012, P.matricula, 0, 0.42, zF + 0.04);
+  const mt = caja(0.52, 0.11, 0.012, P.matricula, 0, 0.56, zT - 0.005); mt.rotation.y = Math.PI;
+  // Sombra de contacto bajo el coche (oscurece el suelo como en la realidad)
+  const sombra = new THREE.Mesh(new THREE.PlaneGeometry(A + 0.5, L + 0.6), P.sombra);
+  sombra.rotation.x = -Math.PI / 2; sombra.position.y = 0.015; sombra.renderOrder = -1; coche.add(sombra);
+  // Ruedas: neumático, llanta de 10 radios, disco de freno y fondo oscuro.
   const ruedas = [];
   for (const [z, delante] of [[ejeD, true], [ejeT, false]]) for (const s of [-1, 1]) {
     const eje = new THREE.Group(); eje.position.set(s * (A / 2 - 0.16), 0.33, z);
     const giro = new THREE.Group(); eje.add(giro);
     const n = new THREE.Mesh(P.gNeum, P.goma), ll = new THREE.Mesh(P.gLlanta, P.llanta);
-    ll.position.x = s * 0.06;
-    giro.add(n, ll);
+    ll.position.x = s * 0.07;
+    const fondo = new THREE.Mesh(P.gFondo, P.plastico); fondo.position.x = s * 0.0;
+    const disco = new THREE.Mesh(P.gDisco, P.disco); disco.position.x = s * 0.035;
+    eje.add(disco);
+    giro.add(n, ll, fondo);
     coche.add(eje); ruedas.push({ eje, giro, delante });
   }
-  coche.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  coche.traverse(o => { if (o.isMesh && o !== sombra) { o.castShadow = true; } });
   return { obj: coche, ruedas, largo: L, ancho: A, color };
 }
 
@@ -184,7 +267,7 @@ export class Trafico {
   constructor(escena, zona, jugador, renderer, { n = 14, aviso = () => {} } = {}) {
     this.escena = escena; this.jug = jugador; this.aviso = aviso;
     this.r = azar(77);
-    this.entorno = entornoCielo(renderer);
+    this.entorno = escena.environment ? null : entornoCielo(renderer); // con cielo HDRI, reflejos de la escena
     this.grafo(zona);
     this.coches = [];
     for (let i = 0; i < n; i++) {

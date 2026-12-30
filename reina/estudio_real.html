@@ -20,7 +20,8 @@ const ps = await Promise.all(lista.map(n => persona(n)));
 ps.forEach((p, i) => { p.obj.position.x = (i - (ps.length - 1) / 2) * 0.9; p.obj.rotation.y = +(q.get('giro') || 0); p.poner(clip, 0); esc.add(p.obj); });
 if (q.has('coche')) {
   const { crearCoche, entornoCielo } = await import('./js/coches.js');
-  const env = entornoCielo(r);
+  esc.environment = await new THREE.HDRLoader().loadAsync('texturas/cielo/cielo_2k.hdr'); esc.environment.mapping = THREE.EquirectangularReflectionMapping; esc.environmentIntensity = 0.5;
+  const env = null;
   ['#f2f2f0', '#7a1b1f', '#1f2d4a'].forEach((col, i) => { const c = crearCoche(env, col, i); c.obj.position.set((i - 1) * 2.6, 0, -3); c.obj.rotation.y = +(q.get('cgiro') || 0.9); esc.add(c.obj); });
 }
 const caja = new THREE.Box3().setFromObject(ps[0].obj); window.ALTO = caja.max.y - caja.min.y;
