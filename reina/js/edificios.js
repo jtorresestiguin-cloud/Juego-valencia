@@ -220,7 +220,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const xtB = xu.sub(vt.mul(fT)), ctB = ct.sub(vy.mul(fT));
   const dentroT = cajaS(xtB, anchoT.mul(0.5).sub(0.06)).mul(cajaS(ctB, altoT.mul(0.5).sub(0.06))).mul(enTienda);
   // interior en penumbra: pared del fondo, dos baldas con algo de género y luz cálida desde arriba
-  const luzT = mix(vec3(0.05, 0.045, 0.04), vec3(0.3, 0.25, 0.19), smoothstep(altoT.mul(-0.5), altoT.mul(0.5), ctB));
+  const luzT = mix(vec3(0.1, 0.09, 0.08), vec3(0.42, 0.36, 0.28), smoothstep(altoT.mul(-0.5), altoT.mul(0.5), ctB));
   const balda = cajaS(fract(ctB.div(0.75).add(0.5)).sub(0.5), float(0.02)).mul(step(ctB, altoT.mul(0.2)));
   const genero = mix(vec3(0.3, 0.16, 0.12), vec3(0.14, 0.24, 0.3), step(0.5, hash(floor(xtB.mul(4.1)).add(floor(ctB.div(0.75)).mul(7)).add(rt.mul(91)))));
   const enGenero = step(0.5, fract(ctB.div(0.75).add(0.5))).mul(step(fract(ctB.div(0.75).add(0.5)), 0.78)).mul(step(ctB, altoT.mul(0.2))).mul(step(0.3, hash(floor(xtB.mul(4.1)).add(rt.mul(13)))));

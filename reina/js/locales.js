@@ -10,6 +10,37 @@ const IW = 384, IH = 320;           // celdas de escaparate (pared del fondo del
 // Tiendas genéricas para llenar las calles (nombres inventados, sin marcas reales) y su frecuencia.
 const PESOS = { bar: 9, cafeteria: 8, moda: 9, restaurante: 7, horno: 6, recuerdos: 6, ultramarinos: 6, belleza: 5, hogar: 5,
   tienda: 4, heladeria: 3, dulceria: 3, joyeria: 3, libreria: 3, kiosco: 3, pizzeria: 2, asiatico: 2, rapida: 2 };
+// Nombres combinados (prefijo del tipo + nombre, apellido o lugar), para que no se repitan tanto.
+const APELLIDOS = ['Ferrer', 'Puig', 'Soler', 'Martí', 'Roig', 'Llopis', 'Peris', 'Navarro', 'Climent', 'Boix', 'Gimeno', 'Sanchis', 'Vidal', 'Pons', 'Beltran', 'Ribes'];
+const NOMS = ['Amparo', 'Vicent', 'Pepa', 'Toni', 'Rosa', 'Lola', 'Quique', 'Neus', 'Carmen', 'Xelo', 'Paco', 'Maria', 'Empar', 'Joan', 'Fina', 'Ximo'];
+const LLOCS = ['del Carme', 'la Seu', 'del Mercat', 'Tossal', 'la Reina', 'Velluters', 'Sant Bult', 'la Xerea', 'el Pilar', 'Túria', 'del Micalet', 'Sant Nicolau'];
+const PREFIJOS = {
+  bar: [['Bar', NOMS], ['Bar', LLOCS], ['Taberna', LLOCS], ['Bodega', APELLIDOS], ['Cerveseria', LLOCS]],
+  cafeteria: [['Cafè', LLOCS], ['Cafeteria', NOMS], ['Cafè', APELLIDOS]],
+  moda: [['Moda', NOMS], ['Boutique', NOMS], ['Sabateria', APELLIDOS], ['Complements', NOMS]],
+  restaurante: [['Casa', NOMS], ['Restaurant', LLOCS], ['Arrossaria', LLOCS]],
+  horno: [['Forn', APELLIDOS], ['Forn', LLOCS], ['Forn de Pa', NOMS]],
+  recuerdos: [['Records', LLOCS], ['Regals', NOMS], ['Souvenirs', LLOCS]],
+  ultramarinos: [['Ultramarins', APELLIDOS], ['Queviures', NOMS], ['Supermercat', LLOCS], ['Fruites', NOMS]],
+  belleza: [['Perruqueria', NOMS], ['Perfumeria', LLOCS], ['Òptica', APELLIDOS], ['Barberia', NOMS]],
+  hogar: [['Ferreteria', APELLIDOS], ['Ceràmica', APELLIDOS], ['Floristeria', NOMS], ['Antiguitats', APELLIDOS]],
+  tienda: [['Basar', LLOCS], ['Electrodomèstics', APELLIDOS]],
+  heladeria: [['Orxateria', LLOCS], ['Gelats', NOMS]],
+  dulceria: [['Pastisseria', NOMS], ['Xocolateria', APELLIDOS]],
+  joyeria: [['Joieria', APELLIDOS], ['Rellotgeria', APELLIDOS]],
+  libreria: [['Llibreria', APELLIDOS], ['Papereria', NOMS]],
+  kiosco: [['Estanc', LLOCS], ['Loteria', NOMS]],
+  pizzeria: [['Pizzeria', NOMS]], asiatico: [['Wok', LLOCS]], rapida: [['Kebab', LLOCS], ['Burger', LLOCS]],
+};
+// Cada tipo usa a lo sumo 24 nombres distintos (los rótulos se comparten por nombre y caben en pocas texturas).
+const cacheN = {};
+function nombresDe(grupo) {
+  if (cacheN[grupo]) return cacheN[grupo];
+  const out = [...(NOMBRES[grupo] || [])], P = PREFIJOS[grupo] || [];
+  let k = hash(grupo);
+  for (let intento = 0; P.length && out.length < 24 && intento < 400; intento++) { const [pre, lista] = P[k % P.length]; const n = `${pre} ${lista[(k >>> 4) % lista.length]}`; if (!out.includes(n)) out.push(n); k = Math.imul(k ^ (k >>> 13), 2654435761) >>> 0; }
+  return (cacheN[grupo] = out);
+}
 const NOMBRES = {
   bar: ['Bar el Racó', 'Bar la Plaça', 'Taberna del Carme', 'Bar Torre', 'Bodega Vella', 'Bar Mercat', 'Cerveseria la Seu', 'Bar Nou'],
   cafeteria: ['Cafè Central', 'Cafeteria Tossal', 'Cafè de la Reina', 'Cafè Bou', 'Cafeteria Llum', 'Cafè del Micalet'],
@@ -92,7 +123,7 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
       if (distCalle(h.x + h.nx * 1.5, h.z + h.nz * 1.5) > 9) continue;    // da a un patio, no a la calle
       const hp = hash(`${h.x.toFixed(1)},${h.z.toFixed(1)}`);
       const grupo = bolsa[hp % bolsa.length];
-      const nombres = NOMBRES[grupo];
+      const nombres = nombresDe(grupo);
       lista.push({ x: h.x, z: h.z, nx: h.nx, nz: h.nz, w: h.w, h: Math.min(h.h, 3.4), nombre: nombres[(hp >>> 8) % nombres.length], clase: 'generica', grupo });
     }
   }
@@ -258,17 +289,29 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
 function dibujarRotulo(c, x, y, nombre, g, real = false) {
   c.save();
   if (real) {
-    // Caja de luz: fondo del color del local algo apagado, con un degradado suave, y letras finas sin trazo.
+    // Seis estilos de rótulo según el nombre: caja de luz del color del local, negro con letras doradas,
+    // madera con letras crema, crema con letras verdes, blanco con letras de color y azul marino con plata.
+    const est = hash(nombre) % 6;
+    const [fondo1, fondo2, letra, fuente, peso] = [
+      [mezclarHex(g.color, '#ffffff', 0.08), mezclarHex(g.color, '#000000', 0.25), '#fbf7ec', "Georgia, 'Times New Roman', serif", 600],
+      ['#1d1c1a', '#0f0e0d', '#d9b25a', "'Palatino Linotype', Palatino, Georgia, serif", 700],
+      ['#6e4a2c', '#4a301c', '#f1e4c8', "Georgia, serif", 700],
+      ['#efe6cf', '#ddd1b4', '#28543a', "'Trebuchet MS', Verdana, sans-serif", 700],
+      ['#fafaf7', '#e7e7e2', mezclarHex(g.color, '#000000', 0.15), "'Helvetica Neue', Arial, sans-serif", 800],
+      ['#1e2a44', '#131b2e', '#dfe4ea', "Didot, 'Bodoni MT', Georgia, serif", 600],
+    ][est];
     const fo = c.createLinearGradient(0, y, 0, y + CH);
-    fo.addColorStop(0, mezclarHex(g.color, '#ffffff', 0.08)); fo.addColorStop(1, mezclarHex(g.color, '#000000', 0.25));
+    fo.addColorStop(0, fondo1); fo.addColorStop(1, fondo2);
     c.fillStyle = fo; c.fillRect(x, y, CW, CH);
-    let t = nombre, f = 22;
-    c.font = `600 ${f}px Georgia, 'Times New Roman', serif`;
-    while (c.measureText(t).width > CW - 24 && f > 12) { f--; c.font = `600 ${f}px Georgia, 'Times New Roman', serif`; }
+    if (est === 1 || est === 5) { c.strokeStyle = letra; c.globalAlpha = 0.5; c.lineWidth = 1; c.strokeRect(x + 4, y + 4, CW - 8, CH - 8); c.globalAlpha = 1; }
+    let t = nombre, f = 23;
+    const mayus = est === 4 || est === 5; if (mayus) t = t.toUpperCase();
+    c.font = `${peso} ${f}px ${fuente}`;
+    while (c.measureText(t).width > CW - 24 && f > 11) { f--; c.font = `${peso} ${f}px ${fuente}`; }
     while (c.measureText(t).width > CW - 24 && t.length > 4) t = t.slice(0, -2) + '…';
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillText(t, x + CW / 2 + 1, y + CH / 2 + 2);
-    c.fillStyle = '#fbf7ec'; c.fillText(t, x + CW / 2, y + CH / 2 + 1);
+    c.fillStyle = letra; c.fillText(t, x + CW / 2, y + CH / 2 + 1);
     c.restore(); return;
   }
   c.fillStyle = '#1c1b22'; c.fillRect(x, y, CW, CH);
@@ -370,10 +413,23 @@ function dibujarInteriorReal(c, x, y, tipo) {
       c.beginPath(); c.ellipse(px + w / 2, py - h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); c.fill();
       c.strokeStyle = 'rgba(255,230,180,0.5)'; c.lineWidth = 1.5; for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(px + w * k / 4 - 3, py - h * 0.8); c.lineTo(px + w * k / 4 + 3, py - h * 0.2); c.stroke(); }
     } else c.fillRect(px, py - h, w, h);
+    // etiqueta: banda clara con una franja de color y un «logo», y un brillo en el canto izquierdo
+    if (forma !== 'pan' && w > 7) {
+      const ly = forma === 'botella' ? py - h * 0.45 : forma === 'tarro' ? py - h * 0.62 : py - h * 0.7;
+      const lh = forma === 'caja' ? h * 0.38 : h * 0.26;
+      c.fillStyle = r() < 0.5 ? 'rgba(245,240,228,0.9)' : mezclarHex(color, '#ffffff', 0.55); c.fillRect(px + 1, ly, w - 2, lh);
+      c.fillStyle = mezclarHex(color, '#000000', 0.3); c.fillRect(px + 1, ly + lh * 0.65, w - 2, Math.max(1, lh * 0.18));
+      c.fillStyle = vivosE[Math.floor(r() * vivosE.length)]; c.beginPath(); c.arc(px + w / 2, ly + lh * 0.35, Math.min(w, lh) * 0.18, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(px + 1, py - h + 1, Math.max(1, w * 0.12), h - 2);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(px + w, py - h * 0.9, 2, h * 0.9);
   };
+  const vivosE = ['#c0392b', '#2f6f9f', '#f2b53a', '#3c8a55', '#1f1f22'];
   const balda = (yy, x0 = 8, x1 = IW - 8, madera = '#7a5536') => {
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x0, yy, x1 - x0, 6);
     c.fillStyle = madera; c.fillRect(x0, yy - 1, x1 - x0, 6); c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x0, yy - 1, x1 - x0, 1.5);
+    // etiquetas de precio en el canto de la balda
+    for (let px = x0 + 10 + r() * 20; px < x1 - 14; px += 34 + r() * 26) { c.fillStyle = r() < 0.2 ? '#f6d23a' : '#f4f2ea'; c.fillRect(px, yy, 11, 5); c.fillStyle = '#333'; c.fillRect(px + 2, yy + 2, 7, 1); }
   };
   const estanteria = (formas, tonos, alturas = [0.45, 0.95, 1.45, 1.95, 2.45], hMax = 34, densidad = 0.9) => {
     c.fillStyle = mezclarHex('#5a3f2a', g.fondo, 0.2); c.fillRect(4, alto(2.75), 6, 2.75 * M); c.fillRect(IW - 10, alto(2.75), 6, 2.75 * M);

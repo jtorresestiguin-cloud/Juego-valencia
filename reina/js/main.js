@@ -11,6 +11,7 @@ import { Jugador } from './jugador.js';
 import { crearMonumentos, excluidoDibujo as exD1, excluidoColision as exC1 } from './monumentos.js';
 import { crearMonumentos2, excluidoDibujo2, excluidoColision2, poligonosMonumento2 } from './monumentos2.js';
 import { crearLocales } from './locales.js';
+import { crearExteriores } from './exteriores.js';
 import { Tiendas } from './tienda.js';
 import { Mapa } from './mapa.js';
 import { Gente } from './personajes.js';
@@ -133,7 +134,10 @@ async function arrancar() {
   const mob = await crearMobiliario(zona, cerca, libre);
   escena.add(mob.grupo);
 
-  const postes = [...mob.postes, ...mon.postes, ...mon2.postes, ...veg.troncos.map(t => ({ x: t.x, z: t.z, r: t.tipo === 2 ? 0.35 : 0.3 }))];
+  // Exterior de los comercios: toldos, terrazas, pizarras y género en la acera (realista).
+  const ext = REAL ? crearExteriores(loc.lista, zona, libre) : { postes: [] };
+  if (REAL) escena.add(ext.grupo);
+  const postes = [...ext.postes, ...mob.postes, ...mon.postes, ...mon2.postes, ...veg.troncos.map(t => ({ x: t.x, z: t.z, r: t.tipo === 2 ? 0.35 : 0.3 }))];
   const jugador = new Jugador(camara, lienzo, edif.obstaculos, postes);
   // Salida: centro de la plaza mirando al Micalet; si cae dentro de algo, busca el hueco libre más cercano.
   const ini = [+(params.get('x') ?? 0), +(params.get('z') ?? 0)];
@@ -328,7 +332,7 @@ async function arrancar() {
   });
 
   addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, google, locales: loc.lista, listo: true };
+  window.REINA = { exteriores: ext, renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, google, locales: loc.lista, listo: true };
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).
