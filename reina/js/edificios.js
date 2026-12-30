@@ -47,7 +47,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
 
   const pos = [], nor = [], uvs = [], ven = [], dat = [], tin = [], lim = [], idx = [];
   const techos = { pos: [], clase: [], idx: [] };
-  const balcones = [], huecos = [], cornisas = [];
+  const balcones = [], huecos = [], cornisas = [], bajos = [];
   const tan = [];
   let nv = 0;
 
@@ -107,6 +107,14 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
       if (fx * nx + fz * nz > 0) idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       else idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
 
+      // Huecos de planta baja (los comercios que dibuja el sombreador), para poner tiendas abiertas encima.
+      if (nVent && baja >= 3.5 && !iglesia && !hist) {
+        const anchoT = Math.min(pasoLado * 0.78, 2.7), altoT = baja - 1.0;
+        for (let w = 0; w < nVent; w++) {
+          const t = (w + 0.5) * pasoLado / L;
+          bajos.push({ x: a[0] + dx * t, z: a[1] + dz * t, nx, nz, w: anchoT, h: altoT + 0.1, y0: b.base, r: hash01(w * 13.7 + semilla * 4321) });
+        }
+      }
       // Cornisa en relieve en lo alto de la fachada (misma altura que la dibujada).
       if (!ocultoAbajo && L > 1.5) cornisas.push({ x: mx, z: mz, y: muroArriba - pretil - 0.55, ang: Math.atan2(nx, nz), largo: L + 0.3, hist });
       // Recercados de piedra alrededor de cada ventana alta (mismos huecos que el sombreador).
@@ -201,7 +209,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const enTienda = cajaS(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5))).mul(enBaja).mul(hayV);
   const trazoT = max(borde(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5).add(0.06))), borde(ct, altoT.mul(0.5)).mul(cajaS(xu, anchoT.mul(0.5).add(0.06)))).mul(enBaja).mul(hayV);
   const rt = hash(iu.mul(7.3).add(D.x.mul(333)));
-  const metal = step(rt, REAL ? 0.45 : 0.28);
+  const metal = step(rt, REAL ? 0.25 : 0.28);
   const toldo = step(0.72, rt); // algunos comercios con toldo de rayas
   const colTienda = mix(vec3(0.18, 0.2, 0.32), vec3(0.62, 0.64, 0.68).mul(mix(float(0.85), float(1), step(0.5, fract(y.mul(5))))), metal);
   const yToldo = y.sub(Lm.x).sub(altoT.add(0.1));
@@ -346,7 +354,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
 
   // Colisiones: contornos de todos los edificios a pie de calle.
   const obstaculos = [...zona.edificios, ...zona.partes.filter(pt => pt.base < 2.2)].filter(b => !sinColision(b)).map(b => b.p);
-  return { grupo, obstaculos, dibujar };
+  return { grupo, obstaculos, dibujar, bajos };
 }
 
 function hash01(n) { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); }

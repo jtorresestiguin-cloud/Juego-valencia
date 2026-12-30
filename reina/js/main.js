@@ -105,7 +105,7 @@ async function arrancar() {
   progreso('Tiendas, bares y restaurantes', 0.58);
   const fachadas = [...zona.edificios.filter(b => !b.soloContorno), ...zona.partes.filter(pt => pt.base < 2.2)].filter(b => !excluidoDibujo(b)).map(b => b.p);
   const zonasMon = [...poligonosMonumento2(zona), ...zona.edificios.filter(b => b.id === 135630267).map(b => b.p)];
-  const loc = crearLocales(zona, fachadas, mon2.puestos, (x, z) => zonasMon.some(p => dentro(x, z, p)) || Math.hypot(x + 68.2, z - 91.3) < 28);
+  const loc = crearLocales(zona, fachadas, mon2.puestos, (x, z) => zonasMon.some(p => dentro(x, z, p)) || Math.hypot(x + 68.2, z - 91.3) < 28, REAL ? edif.bajos : []);
   escena.add(loc.grupo);
 
   // Consultas de espacio libre (para colocar mobiliario y árboles).
