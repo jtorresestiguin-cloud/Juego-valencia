@@ -41,7 +41,7 @@ async function arrancar() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, calidad === 'alta' ? 2 : calidad === 'media' ? 1.5 : 1));
   renderer.setSize(innerWidth, innerHeight);
   fijarRealista(REAL);
-  if (REAL) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; }
+  if (REAL) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; }
   else renderer.toneMapping = THREE.NoToneMapping; // colores de dibujo tal cual
   renderer.shadowMap.enabled = calidad !== 'baja';
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -58,11 +58,19 @@ async function arrancar() {
   progreso('Cielo', 0.2);
   const { positionWorldDirection, mix: mixT, vec3: v3, smoothstep: sm, max: mx } = THREE.TSL;
   const altura = mx(positionWorldDirection.y, 0);
-  escena.backgroundNode = REAL ? mixT(v3(0.78, 0.86, 0.93), v3(0.32, 0.55, 0.85), sm(0.0, 0.6, altura)) : mixT(v3(0.66, 0.85, 0.97), v3(0.2, 0.52, 0.92), sm(0.0, 0.55, altura));
+  if (REAL) {
+    // Cielo real (HDRI de Poly Haven): fondo, luz ambiente y reflejos; girado para que su sol coincida con el de las sombras.
+    const cielo = await new THREE.HDRLoader().loadAsync('texturas/cielo/cielo_2k.hdr');
+    cielo.mapping = THREE.EquirectangularReflectionMapping;
+    escena.background = cielo; escena.environment = cielo;
+    const giro = +(params.get('giroCielo') ?? -1.86);
+    escena.backgroundRotation.y = escena.environmentRotation.y = giro;
+    escena.environmentIntensity = 0.45; escena.backgroundIntensity = 1.0;
+  } else escena.backgroundNode = mixT(v3(0.66, 0.85, 0.97), v3(0.2, 0.52, 0.92), sm(0.0, 0.55, altura));
   if (!REAL) escena.add(crearNubes());
   const dirSol = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
 
-  const sol = new THREE.DirectionalLight(0xfff4e0, REAL ? 3.2 : 2.4);
+  const sol = new THREE.DirectionalLight(0xfff1dc, REAL ? 2.6 : 2.4);
   sol.castShadow = true;
   const tamSombra = calidad === 'alta' ? 4096 : 2048;
   sol.shadow.mapSize.set(tamSombra, tamSombra);
@@ -71,11 +79,11 @@ async function arrancar() {
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.04; sol.shadow.radius = REAL ? 3 : 1;
   escena.add(sol, sol.target);
   // Sombras de color, no oscuras: hemisferio con suelo violeta y un relleno frío desde el lado contrario al sol.
-  escena.add(REAL ? new THREE.HemisphereLight(0xdfe9f5, 0x9c8f7c, 1.25) : new THREE.HemisphereLight(0xe2ecff, 0xb6a8b8, 1.1));
-  const relleno = new THREE.DirectionalLight(REAL ? 0xc8d4ea : 0xa9b8ff, REAL ? 0.25 : 0.35);
+  escena.add(REAL ? new THREE.HemisphereLight(0xdfe9f5, 0x9c8f7c, 0.35) : new THREE.HemisphereLight(0xe2ecff, 0xb6a8b8, 1.1));
+  const relleno = new THREE.DirectionalLight(REAL ? 0xc8d4ea : 0xa9b8ff, REAL ? 0.0 : 0.35);
   relleno.position.set(-dirSol.x * 100, 60, -dirSol.z * 100);
   escena.add(relleno);
-  escena.fog = REAL ? new THREE.Fog(0xc4d2de, 180, 900) : new THREE.Fog(0xa8d8f8, 320, 1100);
+  escena.fog = REAL ? new THREE.Fog(0xb9cde3, 250, 1400) : new THREE.Fog(0xa8d8f8, 320, 1100);
 
   progreso('Suelo de la plaza', 0.3);
   const suelo = await crearSuelo(zona);
@@ -259,6 +267,22 @@ async function arrancar() {
     } catch (e) { console.warn('Sin trazo de dibujo:', e); tuberia = null; }
   }
 
+  // Realista: oclusión ambiental (rincones, portales y bajos de los coches) y un leve resplandor en los brillos.
+  if (REAL && !params.has('sinpost') && calidad !== 'baja') {
+    try {
+      const { pass, mrt, output, normalView, vec4 } = THREE.TSL;
+      const escenaPase = pass(escena, camara);
+      escenaPase.setMRT(mrt({ output, normal: normalView }));
+      const col = escenaPase.getTextureNode('output');
+      const pasoAO = THREE.ao(escenaPase.getTextureNode('depth'), escenaPase.getTextureNode('normal'), camara);
+      pasoAO.resolutionScale = calidad === 'alta' ? 0.5 : 0.35;
+      pasoAO.radius.value = 1.2; pasoAO.thickness.value = 1.0; pasoAO.distanceExponent.value = 1.5;
+      const oscurecido = vec4(col.rgb.mul(pasoAO.getTextureNode().r), 1);
+      const brillo = THREE.bloom(oscurecido, 0.12, 0.4, 0.9);
+      tuberia = new THREE.RenderPipeline(renderer);
+      tuberia.outputNode = THREE.smaa ? THREE.smaa(oscurecido.add(brillo)) : oscurecido.add(brillo);
+    } catch (e) { console.warn('Sin posproceso realista:', e); tuberia = null; }
+  }
   $('carga').classList.add('fuera');
   $('hud').hidden = false;
   setTimeout(() => $('carga').remove(), 900);
