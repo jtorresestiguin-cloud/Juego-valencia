@@ -23,7 +23,7 @@ export function textura(url, { color = false, repetir = true, flipY = true } = {
 // Textura de Poly Haven para el modo realista (se carga en segundo plano) y su color medio lineal,
 // para usarla como «detalle» que multiplica el color propio de cada superficie sin cambiarlo.
 const cargadorYa = new THREE.TextureLoader();
-export const MEDIA_PH = { painted_plaster_wall: [0.414, 0.373, 0.357], large_floor_tiles_02: [0.182, 0.185, 0.173], asphalt_02: [0.102, 0.101, 0.088] };
+export const MEDIA_PH = { painted_plaster_wall: [0.414, 0.373, 0.357], large_floor_tiles_02: [0.182, 0.185, 0.173], asphalt_02: [0.102, 0.101, 0.088], leafy_grass: [0.316, 0.232, 0.099] };
 export function texturaPH(nombre, mapa = 'diff') {
   const t = cargadorYa.load(`texturas/ph/${nombre}_${mapa}.jpg`);
   t.colorSpace = mapa === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;

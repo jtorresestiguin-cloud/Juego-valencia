@@ -34,7 +34,8 @@ export async function crearSuelo(zona) {
   const losa = REAL ? vec3(0.5, 0.47, 0.42).mul(mix(vec3(1, 1, 1), detL, 0.85)) : vec3(0.74, 0.69, 0.6).mul(float(0.97).add(vari)).mul(mix(float(1), float(0.78), junta));
 
   const asfalto = REAL ? texture(tA, uvA).rgb.mul(1.25) : vec3(0.30, 0.31, 0.35);
-  const cesped = mix(vec3(0.36, 0.66, 0.2), vec3(0.42, 0.72, 0.24), hash(floor(p.x.div(2)).add(floor(p.y.div(2)).mul(31))).mul(0.5));
+  const tG = REAL ? texturaPH('leafy_grass') : null, uvG = p.div(2.2);
+  const cesped = REAL ? texture(tG, uvG).rgb.mul(vec3(0.75, 0.95, 0.9)) : mix(vec3(0.36, 0.66, 0.2), vec3(0.42, 0.72, 0.24), hash(floor(p.x.div(2)).add(floor(p.y.div(2)).mul(31))).mul(0.5));
   const agua2 = vec3(0.3, 0.65, 0.9);
 
   // La ortofoto, muy diluida, da manchas suaves de «vida» sin realismo fotográfico.
@@ -51,8 +52,9 @@ export async function crearSuelo(zona) {
   const mat = toon(color);
   if (REAL) {
     const tLN = texturaPH('large_floor_tiles_02', 'nor_gl'), tAN = texturaPH('asphalt_02', 'nor_gl');
-    mat.normalNode = normalMap(mix(texture(tLN, uvL), texture(tAN, uvA), calzada), vec2(0.8, 0.8));
-    mat.roughnessNode = mix(float(0.8), float(0.93), calzada);
+    const tGN = texturaPH('leafy_grass', 'nor_gl');
+    mat.normalNode = normalMap(mix(mix(texture(tLN, uvL), texture(tAN, uvA), calzada), texture(tGN, uvG), verde), vec2(0.8, 0.8));
+    mat.roughnessNode = mix(mix(float(0.8), float(0.93), calzada), float(0.97), verde);
   }
   const suelo = new THREE.Mesh(geo, mat);
   suelo.receiveShadow = true;
