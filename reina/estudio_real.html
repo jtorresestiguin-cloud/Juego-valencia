@@ -22,7 +22,7 @@ if (q.has('coche')) {
   const { crearCoche, entornoCielo } = await import('./js/coches.js');
   esc.environment = await new THREE.HDRLoader().loadAsync('texturas/cielo/cielo_2k.hdr'); esc.environment.mapping = THREE.EquirectangularReflectionMapping; esc.environmentIntensity = 0.5;
   const env = null;
-  ['#f2f2f0', '#7a1b1f', '#1f2d4a'].forEach((col, i) => { const c = crearCoche(env, col, i); c.obj.position.set((i - 1) * 2.6, 0, -3); c.obj.rotation.y = +(q.get('cgiro') || 0.9); esc.add(c.obj); });
+  (q.has('uno') ? ['#f2f2f0'] : ['#f2f2f0', '#7a1b1f', '#1f2d4a']).forEach((col, i) => { const c = crearCoche(env, col, i); c.obj.position.set(q.has('uno') ? 0 : (i - 1) * 2.6, 0, -3); c.obj.rotation.y = +(q.get('cgiro') || 0.9); esc.add(c.obj); });
 }
 const caja = new THREE.Box3().setFromObject(ps[0].obj); window.ALTO = caja.max.y - caja.min.y;
 const d = +(q.get('dist') || Math.max(5, ps.length * 1.3)), h = +(q.get('alto') || 1.1);

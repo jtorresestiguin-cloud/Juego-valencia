@@ -85,150 +85,166 @@ function juntar(lista) {
   return r;
 }
 
-// Perfil lateral (x a lo largo, y altura) de la parte baja con los pasos de rueda recortados.
-function perfilBajo(L, ejeD, ejeT, rArco) {
-  const s = new THREE.Shape();
-  const h0 = 0.2, hb = 0.95; // bajos y línea de cintura
-  const f = L / 2, t = -L / 2;
-  s.moveTo(t + 0.15, h0);
-  // pasos de rueda: arco por encima de cada rueda, de donde corta la línea de los bajos
-  const a0 = Math.asin((0.33 - h0) / rArco), dx = Math.cos(a0) * rArco;
-  for (const eje of [ejeT, ejeD]) {
-    s.lineTo(eje - dx, h0);
-    s.absarc(eje, 0.33, rArco, Math.PI + a0, -a0, true);
+// ---------- Carrocería de superficie continua: cortes transversales redondeados a lo largo del coche ----------
+// t va de 0 (trasera) a 1 (morro). Cada corte es un contorno cerrado: bajos, costado abombado, hombro,
+// ventanillas que se inclinan hacia dentro y techo curvado. Las caras de cristal van en un segundo grupo.
+const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const tramo = (t, puntos) => { // interpolación lineal suavizada entre [t, valor]
+  if (t <= puntos[0][0]) return puntos[0][1];
+  for (let i = 0; i < puntos.length - 1; i++) {
+    const [ta, va] = puntos[i], [tb, vb] = puntos[i + 1];
+    if (t <= tb) { const u = (t - ta) / (tb - ta), s = u * u * (3 - 2 * u); return va + (vb - va) * s; }
   }
-  s.lineTo(f - 0.12, h0);
-  s.quadraticCurveTo(f + 0.02, h0 + 0.05, f, 0.5);         // paragolpes delantero
-  s.quadraticCurveTo(f - 0.02, 0.78, f - 0.35, 0.82);       // morro
-  s.lineTo(f - 1.05, hb);                                   // capó hasta el parabrisas
-  s.lineTo(t + 0.25, hb);
-  s.quadraticCurveTo(t - 0.02, hb, t, 0.7);                 // portón
-  s.quadraticCurveTo(t - 0.02, h0 + 0.05, t + 0.15, h0);
-  return s;
+  return puntos.at(-1)[1];
+};
+function disenyo(L, A, hT, tipo) {
+  const ejeD = L / 2 - 0.85, ejeT = -L / 2 + 0.8, rArco = 0.41;
+  const tz = z => (z + L / 2) / L;
+  // Ventanas: luna trasera (tRb→tRt), techo (tRt→tWt) y parabrisas (tWt→tWb).
+  const tRb = tipo === 1 ? 0.1 : 0.05, tRt = tipo === 1 ? 0.24 : 0.2, tWt = 0.55, tWb = 0.71;
+  const belt = t => tramo(t, [[0, 0.8], [0.05, 0.92], [tRb, 0.95], [tWb, 0.96], [0.86, 0.84], [0.97, 0.7], [1, 0.6]]);
+  const techo = t => t < tRb || t > tWb ? belt(t) : tramo(t, [[tRb, belt(tRb)], [tRt, hT - 0.02], [(tRt + tWt) / 2, hT], [tWt, hT - 0.02], [tWb, belt(tWb)]]);
+  const plan = t => { const u = Math.abs(2 * t - 1); return Math.pow(Math.max(0, 1 - Math.pow(u, tipo === 2 ? 5 : 6)), 1 / 6); };
+  const bajo = (t, z) => {
+    let y = tramo(t, [[0, 0.36], [0.04, 0.24], [0.5, 0.2], [0.95, 0.24], [1, 0.38]]);
+    for (const e of [ejeD, ejeT]) { const d = z - e; if (Math.abs(d) < rArco) y = Math.max(y, 0.33 + Math.sqrt(rArco * rArco - d * d)); }
+    return y;
+  };
+  return { ejeD, ejeT, rArco, tz, tRb, tRt, tWt, tWb, belt, techo, plan, bajo };
 }
-function perfilCabina(L, hTecho, larga) {
-  const s = new THREE.Shape();
-  const f = L / 2, t = -L / 2, hb = 0.94;
-  s.moveTo(f - 1.05, hb);
-  s.lineTo(f - 1.85, hTecho);
-  s.lineTo(t + (larga ? 0.55 : 0.75), hTecho);
-  s.lineTo(t + 0.18, hb);
-  s.lineTo(f - 1.05, hb);
-  return s;
+// Contorno de medio corte (lado +x), de abajo en el centro hasta arriba en el centro.
+const M = 24;
+function medioCorte(t, z, A, D) {
+  const w = (A / 2) * Math.max(0.35, D.plan(t)), yb = D.bajo(t, z), yc = D.belt(t), yr = Math.max(D.techo(t), yc);
+  const g = Math.max(0, yr - yc);           // alto del cristal en este corte (0 en capó y maletero)
+  const pts = [];
+  // bajos
+  pts.push([0, yb], [w * 0.55, yb], [w * 0.86, yb + 0.01]);
+  // canto inferior redondeado y costado abombado (más ancho a media altura)
+  for (let i = 0; i <= 7; i++) {
+    const u = i / 7, y = yb + 0.06 + (yc - 0.05 - (yb + 0.06)) * u;
+    const ab = 1 - 0.07 * Math.pow(2 * u - 1, 2) - (u < 0.15 ? (0.15 - u) * 0.5 : 0);
+    pts.push([w * ab, y]);
+  }
+  // hombro
+  pts.push([w * 0.975, yc - 0.005], [w * 0.95, yc + 0.005]);
+  // ventanilla: se inclina hacia dentro (índices 13..16)
+  // (en capó y maletero, g=0: los puntos se reparten por la tapa, que se curva suavemente hacia el centro)
+  const yv = yc + 0.012, f = Math.min(1, g / 0.25);       // f: 0 tapa, 1 cabina completa
+  const wv0 = w * 0.93, wv1 = w * (0.93 - 0.13 * f);
+  for (let i = 0; i <= 3; i++) { const u = i / 3; pts.push([wv0 + (wv1 - wv0) * u, yv + Math.max(0, g - 0.03) * u + (1 - f) * 0.012 * u]); }
+  // canto del techo y techo curvado (índices 17..23)
+  const yt = yv + Math.max(0, g - 0.03) + (1 - f) * 0.012;
+  pts.push([wv1 * 0.96 , yt + 0.012], [wv1 * 0.9, yt + 0.02]);
+  for (let i = 1; i <= 5; i++) { const u = i / 5; pts.push([wv1 * 0.9 * (1 - u), yt + 0.02 + (0.03 * f + 0.02 * (1 - f)) * Math.sin(u * Math.PI / 2)]); }
+  return pts; // M puntos
+}
+function geoCarroceria(L, A, hT, tipo) {
+  const D = disenyo(L, A, hT, tipo);
+  const N = 56;
+  // más cortes en los extremos (donde la forma cambia deprisa)
+  const ts = Array.from({ length: N + 1 }, (_, i) => { const u = i / N; return 0.5 - 0.5 * Math.cos(u * Math.PI); });
+  const pos = [], fila = 2 * M - 1; // contorno completo: medio corte + espejo (sin repetir el centro de arriba)
+  for (const t of ts) {
+    const z = -L / 2 + t * L;
+    const m = medioCorte(t, z, A, D);
+    const full = [...m.map(([x, y]) => [x, y]), ...m.slice(0, M - 1).reverse().map(([x, y]) => [-x, y])];
+    for (const [x, y] of full) pos.push(x, y, z);
+  }
+  // Grupos: 0 pintura, 1 cristal.
+  const ip = [], ic = [];
+  const esCristal = (t, k) => {
+    const kk = k < M ? k : fila - 1 - k; // índice equivalente del lado +x
+    const lado = kk >= 13 && kk <= 16, arriba = kk >= 19;
+    if (lado) {
+      if (t < D.tRb + 0.03 || t > D.tWb - 0.035) return false;
+      const tB = 0.43;                         // montante B
+      if (Math.abs(t - tB) < 0.018) return false;
+      if (tipo !== 1 && t < D.tRt - 0.02) return false; // montante C ancho
+      return true;
+    }
+    if (arriba) return (t > D.tWt + 0.01 && t < D.tWb - 0.01) || (t > D.tRb + 0.012 && t < D.tRt - 0.01);
+    return false;
+  };
+  for (let i = 0; i < N; i++) for (let k = 0; k < fila; k++) {
+    const k2 = (k + 1) % fila;
+    const a = i * fila + k, b = i * fila + k2, c = (i + 1) * fila + k, d = (i + 1) * fila + k2;
+    const lista = esCristal((ts[i] + ts[i + 1]) / 2, k) ? ic : ip;
+    lista.push(a, b, c, b, d, c);
+  }
+  // Tapas: el primer y el último corte cerrados con un abanico desde su centro.
+  const tapa = (i, inv) => {
+    const c0 = pos.length / 3, z = pos[(i * fila) * 3 + 2];
+    let cy = 0; for (let k = 0; k < fila; k++) cy += pos[(i * fila + k) * 3 + 1]; cy /= fila;
+    pos.push(0, cy, z);
+    for (let k = 0; k < fila; k++) { const a = i * fila + k, b = i * fila + (k + 1) % fila; inv ? ip.push(c0, b, a) : ip.push(c0, a, b); }
+  };
+  tapa(0, true); tapa(N, false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex([...ip, ...ic]);
+  g.addGroup(0, ip.length, 0); g.addGroup(ip.length, ic.length, 1);
+  g.computeVertexNormals();
+  // ¿Hacia dónde mira la cara? Si el contorno salió al revés, se le da la vuelta.
+  return { g, D };
 }
 
 export function crearCoche(entorno, color, tipo = 0) {
   piezas ||= crearPiezas(entorno);
   const P = piezas;
-  const L = [4.1, 4.5, 3.7][tipo], A = [1.78, 1.82, 1.68][tipo], hT = [1.46, 1.44, 1.5][tipo];
-  const ejeD = L / 2 - 0.85, ejeT = -L / 2 + 0.8, rArco = 0.4;
+  const L = [4.1, 4.5, 3.7][tipo], A = [1.78, 1.82, 1.7][tipo], hT = [1.46, 1.44, 1.52][tipo];
   const coche = new THREE.Group();
   const cuerpo = new THREE.Group(); coche.add(cuerpo);
-  const ext = (forma, ancho, bisel) => {
-    const g = new THREE.ExtrudeGeometry(forma, { depth: ancho - bisel * 2, bevelEnabled: true, bevelThickness: bisel, bevelSize: bisel * 0.8, bevelSegments: 5, curveSegments: 14 });
-    g.translate(0, 0, -(ancho - bisel * 2) / 2);
-    g.rotateY(-Math.PI / 2); // el largo queda en z (+z delante)
-    return g;
-  };
   const pintura = P.pintura(color);
-  // Cabina del color del coche, más estrecha arriba; encima, ventanillas, parabrisas y luna trasera.
-  const k = 0.16, hb = 0.94, Ac = A - 0.16;
-  const estrechar = (g, y0, y1, kk) => {
-    const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) { const t = THREE.MathUtils.clamp((a.getY(i) - y0) / (y1 - y0), 0, 1); a.setX(i, a.getX(i) * (1 - kk * t)); }
-    return g;
+  const { g, D } = geoCarroceria(L, A, hT, tipo);
+  const { ejeD, ejeT, rArco } = D;
+  const piel = new THREE.Mesh(g, [pintura, P.cristal]);
+  cuerpo.add(piel);
+  // Puntos de la superficie para colocar los detalles encima.
+  const anchoEn = (z, y) => { const t = D.tz(z); return (A / 2) * Math.max(0.35, D.plan(t)) * (y > D.belt(t) - 0.05 ? 0.95 : 1); };
+  const frenteEn = (x, y, s = 1) => { // z de la superficie delantera (s=1) o trasera (s=-1) a la altura y, en x
+    for (let i = 0; i <= 200; i++) { const t = s > 0 ? 1 - i / 400 : i / 400, z = -L / 2 + t * L; if (anchoEn(z, y) >= Math.abs(x) && y >= D.bajo(t, z) && y <= D.belt(t) + 0.02) return z; }
+    return s * L / 2;
   };
-  const bajo = new THREE.Mesh(ext(perfilBajo(L, ejeD, ejeT, rArco), A, 0.09), pintura);
-  const cab = new THREE.Mesh(estrechar(ext(perfilCabina(L, hT, tipo === 1), Ac, 0.04), hb, hT + 0.04, k), pintura);
-  cuerpo.add(bajo, cab);
-  // Esquinas del perfil de la cabina (z a lo largo, y altura).
-  const f = L / 2, t = -L / 2, tr = t + (tipo === 1 ? 0.55 : 0.75);
-  const Pf = [f - 1.05, hb], Pft = [f - 1.85, hT], Ptt = [tr, hT], Pt = [t + 0.18, hb];
-  const semi = y => (Ac / 2) * (1 - k * THREE.MathUtils.clamp((y - hb) / (hT + 0.04 - hb), 0, 1));
-  const lerp2 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-  const cristal = [];
-  const quad = (a, b, c, d) => cristal.push(...a, ...b, ...c, ...a, ...c, ...d);
-  // Ventanillas: el contorno de la cabina, metido 7 cm, partido por el montante B; un poco por fuera del costado.
-  const m = 0.07, yb = hb + 0.06, yt = hT - 0.06;
-  const zEn = (A1, A2, y) => A1[0] + (A2[0] - A1[0]) * (y - A1[1]) / (A2[1] - A1[1]);
-  const zFb = zEn(Pf, Pft, yb) - m, zFt = zEn(Pf, Pft, yt) - m, zTb = zEn(Pt, Ptt, yb) + m, zTt = zEn(Pt, Ptt, yt) + m;
-  const zB = (ejeD + ejeT) / 2 + 0.15;
-  for (const s of [-1, 1]) {
-    const xb = s * (semi(yb) + 0.012), xt = s * (semi(yt) + 0.012);
-    const v = (z, y, x) => [x, y, z];
-    const tramos = tipo === 1 ? [[zFb, zFt, zB + 0.06], [zB - 0.06, zB - 0.06, zTb, zTt]] : [[zFb, zFt, zB + 0.06], [zB - 0.06, zB - 0.06, zTb, zTt]];
-    // delantera
-    const [a, b, c] = tramos[0];
-    s > 0 ? quad(v(a, yb, xb), v(c, yb, xb), v(c, yt, xt), v(b, yt, xt)) : quad(v(c, yb, xb), v(a, yb, xb), v(b, yt, xt), v(c, yt, xt));
-    const [d, , e, g] = tramos[1];
-    s > 0 ? quad(v(d, yb, xb), v(e, yb, xb), v(g, yt, xt), v(d, yt, xt)) : quad(v(e, yb, xb), v(d, yb, xb), v(d, yt, xt), v(g, yt, xt));
-  }
-  // Parabrisas y luna trasera: siguen la pendiente de la cabina, 1 cm por fuera.
-  const luna = (A1, A2, haciaFuera) => {
-    const u0 = 0.05, u1 = 0.94;
-    const p0 = lerp2(A1, A2, u0), p1 = lerp2(A1, A2, u1);
-    const dz = A2[0] - A1[0], dy = A2[1] - A1[1], l = Math.hypot(dz, dy);
-    let nz = dy / l, ny = -dz / l; if (nz * haciaFuera < 0) { nz = -nz; ny = -ny; }
-    const o = 0.046, w0 = semi(p0[1]) - 0.08, w1 = semi(p1[1]) - 0.08; // 1 cm por fuera del bisel
-    const P = (pz, py, x) => [x, py + ny * o, pz + nz * o];
-    const a = P(p0[0], p0[1], -w0), b = P(p0[0], p0[1], w0), c = P(p1[0], p1[1], w1), d = P(p1[0], p1[1], -w1);
-    haciaFuera > 0 ? quad(a, b, c, d) : quad(b, a, d, c);
+  // Pegar piezas a la piel: un rayo desde fuera encuentra el punto y la normal de la superficie,
+  // y la pieza (una placa fina) se orienta con ella, como una calcomanía con relieve.
+  piel.updateMatrixWorld(true);
+  const rayo = new THREE.Raycaster(), vO = new THREE.Vector3(), vD = new THREE.Vector3();
+  const pegar = (w, h, d, m, x, y, z, dx, dy, dz, sale = 0) => {
+    vD.set(dx, dy, dz).normalize(); vO.set(x, y, z).addScaledVector(vD, -3);
+    rayo.set(vO, vD);
+    const hit = rayo.intersectObject(piel, false)[0]; if (!hit) return null;
+    const n = hit.face.normal.clone();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.copy(hit.point).addScaledVector(n, d / 2 - 0.006 + sale);
+    b.lookAt(b.position.clone().add(n));
+    cuerpo.add(b); return b;
   };
-  luna(Pf, Pft, 1); luna(Pt, Ptt, -1);
-  const gC = new THREE.BufferGeometry();
-  gC.setAttribute('position', new THREE.Float32BufferAttribute(cristal, 3));
-  gC.computeVertexNormals();
-  const vidrios = new THREE.Mesh(gC, P.cristal);
-  cuerpo.add(vidrios);
-  // ---------- Detalles: paragolpes, parrilla, faros, pilotos, juntas, tiradores, molduras y ruedas ----------
-  const caja = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); cuerpo.add(b); return b; };
-  const zF = L / 2 + 0.07, zT = -L / 2 - 0.07;   // frontal y trasera de la carrocería (con el bisel)
-  // Paragolpes: parte baja de plástico, toma de aire y parrilla con su moldura cromada.
-  caja(A - 0.16, 0.1, 0.1, P.plastico, 0, 0.26, zF - 0.065);
-  caja(A - 0.16, 0.1, 0.1, P.plastico, 0, 0.29, zT + 0.065);
-  caja(A * 0.55, 0.08, 0.03, P.junta, 0, 0.33, zF + 0.035);
-  caja(A * 0.42, 0.11, 0.03, P.plastico, 0, 0.6, zF - 0.005);
-  caja(A * 0.42, 0.012, 0.035, P.cromo, 0, 0.66, zF + 0.005);
-  for (let i = 0; i < 3; i++) caja(A * 0.4, 0.008, 0.032, P.cromo, 0, 0.57 + i * 0.03, zF + 0.004);
-  // Faldones laterales y aletines negros sobre las ruedas.
+  // Morro: parrilla con lamas cromadas, toma de aire baja y matrícula.
+  pegar(A * 0.3, 0.07, 0.02, P.plastico, 0, 0.5, 0, 0, 0, -1);
+  for (let i = 0; i < 2; i++) pegar(A * 0.28, 0.008, 0.02, P.cromo, 0, 0.485 + i * 0.03, 0, 0, 0, -1, 0.004);
+  pegar(A * 0.5, 0.07, 0.02, P.junta, 0, 0.31, 0, 0, 0, -1);
+  pegar(0.52, 0.11, 0.012, P.matricula, 0, 0.4, 0, 0, 0, -1, 0.004);
+  // Trasera: matrícula y franja negra del paragolpes.
+  const mt = pegar(0.52, 0.11, 0.012, P.matricula, 0, 0.58, 0, 0, 0, 1, 0.004);
+  pegar(A * 0.7, 0.05, 0.015, P.plastico, 0, 0.32, 0, 0, 0, 1);
   for (const s of [-1, 1]) {
-    caja(0.04, 0.1, (ejeD - ejeT) - 0.85, P.plastico, s * (A / 2 + 0.005), 0.25, (ejeD + ejeT) / 2);
-    for (const ez of [ejeD, ejeT]) {
-      const arco = new THREE.Mesh(new THREE.TorusGeometry(rArco + 0.01, 0.025, 6, 20, Math.PI * 0.92), P.plastico);
-      arco.rotation.set(0, Math.PI / 2, 0); arco.rotateZ(Math.PI * 0.04);
-      arco.position.set(s * (A / 2 + 0.005), 0.33, ez); cuerpo.add(arco);
-      // fondo del paso de rueda, negro (que no se vea la carrocería por dentro)
-      const fondo = new THREE.Mesh(new THREE.CylinderGeometry(rArco, rArco, A - 0.5, 18, 1, true, 0, Math.PI), P.plastico);
-      fondo.rotation.set(0, 0, Math.PI / 2); fondo.position.set(0, 0.33, ez); fondo.material = P.plasticoD;
-      cuerpo.add(fondo);
-    }
+    // Faros: lente alargada en la esquina del morro, con luz diurna e intermitente.
+    for (const [dx, w] of [[0.34, 0.16], [0.5, 0.14]]) pegar(w, 0.075, 0.02, P.lente, s * (A / 2 - dx), 0.57, 0, 0, 0, -1);
+    pegar(0.3, 0.014, 0.02, P.diurna, s * (A / 2 - 0.42), 0.525, 0, 0, 0, -1, 0.004);
+    pegar(0.05, 0.035, 0.02, P.intermitente, s * (A / 2 - 0.2), 0.57, 0, 0, 0, -1, 0.002);
+    // Pilotos que envuelven la esquina trasera (cara trasera y costado).
+    for (const [dx, w] of [[0.26, 0.2], [0.46, 0.18]]) pegar(w, 0.1, 0.02, P.piloto, s * (A / 2 - dx), 0.8, 0, 0, 0, 1);
+    // Retrovisor: casquete del color del coche sobre el brazo, junto al pie del parabrisas.
+    const zr = -L / 2 + L * D.tWb - 0.12;
+    const base = pegar(0.06, 0.05, 0.08, P.plastico, s * A, 1.0, zr, -s, 0, 0);
+    if (base) { const ret = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), pintura); ret.scale.set(0.55, 0.62, 0.95); ret.position.copy(base.position).add(new THREE.Vector3(s * 0.1, 0.02, -0.02)); ret.rotation.y = s * Math.PI / 2; cuerpo.add(ret); }
+    // Tiradores cromados de las puertas e intermitente lateral.
+    for (const zt of [0.15, -0.72]) pegar(0.13, 0.025, 0.02, P.cromo, s * A, 0.87, zt, -s, 0, 0, 0.004);
+    pegar(0.07, 0.025, 0.02, P.intermitente, s * A, 0.72, L / 2 - 0.62, -s, 0, 0);
+    // Moldura cromada en la línea de cintura y juntas de las puertas.
   }
-  // Faros: lente con reflector, luz diurna en L e intermitente; pilotos traseros envolventes.
-  for (const s of [-1, 1]) {
-    const fx = s * (A / 2 - 0.27);
-    const lente = caja(0.36, 0.09, 0.08, P.lente, fx, 0.71, zF - 0.09); lente.rotation.x = -0.45; lente.rotation.y = s * 0.12;
-    caja(0.26, 0.014, 0.02, P.diurna, fx, 0.665, zF - 0.06).rotation.y = s * 0.12;
-    caja(0.07, 0.04, 0.03, P.intermitente, s * (A / 2 - 0.08), 0.7, zF - 0.1);
-    const pil = caja(0.4, 0.12, 0.06, P.piloto, s * (A / 2 - 0.24), 0.82, zT + 0.022); pil.rotation.y = -s * 0.1;
-    caja(0.04, 0.11, 0.24, P.piloto, s * (A / 2 + 0.0), 0.82, zT + 0.18);
-    caja(0.05, 0.03, 0.08, P.intermitente, s * (A / 2 + 0.005), 0.72, L / 2 - 0.55);
-    // Retrovisor con su brazo
-    const ret = caja(0.16, 0.1, 0.08, pintura, s * (A / 2 + 0.1), 1.02, L / 2 - 1.12);
-    ret.rotation.y = s * 0.15;
-    caja(0.12, 0.04, 0.06, P.plastico, s * (A / 2 + 0.03), 0.97, L / 2 - 1.1);
-    // Juntas de las puertas (verticales) y tiradores cromados
-    const xJ = s * (A / 2 + 0.003);
-    const zA = L / 2 - 1.05, zB2 = (ejeD + ejeT) / 2 + 0.15, zC = ejeT + rArco + 0.12;
-    for (const zj of [zA, zB2, zC]) caja(0.006, 0.62, 0.008, P.junta, xJ, 0.62, zj);
-    caja(0.006, 0.008, zA - zC, P.junta, xJ, 0.31, (zA + zC) / 2);
-    for (const zt of [zA - 0.25, zB2 - 0.25]) caja(0.025, 0.03, 0.14, P.cromo, s * (A / 2 + 0.012), 0.86, zt);
-    // Moldura cromada de las ventanillas, en la línea de cintura
-    caja(0.012, 0.012, (zA - 0.05) - (zC + 0.05), P.cromo, s * (Ac / 2 + 0.01), 0.955, (zA + zC) / 2);
-  }
-  // Matrículas españolas genéricas
-  caja(0.52, 0.11, 0.012, P.matricula, 0, 0.42, zF + 0.04);
-  const mt = caja(0.52, 0.11, 0.012, P.matricula, 0, 0.56, zT - 0.005); mt.rotation.y = Math.PI;
-  // Sombra de contacto bajo el coche (oscurece el suelo como en la realidad)
+  // Sombra de contacto
   const sombra = new THREE.Mesh(new THREE.PlaneGeometry(A + 0.5, L + 0.6), P.sombra);
   sombra.rotation.x = -Math.PI / 2; sombra.position.y = 0.015; sombra.renderOrder = -1; coche.add(sombra);
   // Ruedas: neumático, llanta de 10 radios, disco de freno y fondo oscuro.
