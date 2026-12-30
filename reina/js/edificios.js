@@ -119,7 +119,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
           for (let w = 0; w < nVent; w++) {
             const t = (w + 0.5) * pasoLado / L;
             const conB = conBalcones && !hist && hash01(w * 17 + k * 131 + semilla * 1000) <= 0.92;
-            huecos.push({ x: a[0] + dx * t, y: yv, z: a[1] + dz * t, ang: Math.atan2(nx, nz), ancho: anchoV, alto: altoVv, alfeizar: !conB, hist });
+            huecos.push({ x: a[0] + dx * t, y: yv, z: a[1] + dz * t, ang: Math.atan2(nx, nz), ancho: anchoV, alto: altoVv, alfeizar: !conB, hist, color: persiana, semilla: hash01(w * 7.7 + k * 53 + semilla * 777) });
           }
         }
       }
@@ -201,7 +201,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const enTienda = cajaS(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5))).mul(enBaja).mul(hayV);
   const trazoT = max(borde(xu, anchoT.mul(0.5)).mul(cajaS(ct, altoT.mul(0.5).add(0.06))), borde(ct, altoT.mul(0.5)).mul(cajaS(xu, anchoT.mul(0.5).add(0.06)))).mul(enBaja).mul(hayV);
   const rt = hash(iu.mul(7.3).add(D.x.mul(333)));
-  const metal = step(rt, 0.28);
+  const metal = step(rt, REAL ? 0.45 : 0.28);
   const toldo = step(0.72, rt); // algunos comercios con toldo de rayas
   const colTienda = mix(vec3(0.18, 0.2, 0.32), vec3(0.62, 0.64, 0.68).mul(mix(float(0.85), float(1), step(0.5, fract(y.mul(5))))), metal);
   const yToldo = y.sub(Lm.x).sub(altoT.add(0.1));
@@ -211,17 +211,21 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   const fT = REAL ? 0.35 : 0.0;
   const xtB = xu.sub(vt.mul(fT)), ctB = ct.sub(vy.mul(fT));
   const dentroT = cajaS(xtB, anchoT.mul(0.5).sub(0.06)).mul(cajaS(ctB, altoT.mul(0.5).sub(0.06))).mul(enTienda);
-  const estante = step(0.9, fract(ctB.mul(1.6).add(0.3)));
-  const luzT = mix(vec3(0.42, 0.33, 0.24), vec3(0.95, 0.84, 0.66), smoothstep(altoT.mul(-0.5), altoT.mul(0.5), ctB));
-  const genero = mix(vec3(0.55, 0.3, 0.22), vec3(0.25, 0.42, 0.5), step(0.5, hash(floor(xtB.mul(3.3)).add(floor(ctB.mul(1.6)).mul(7)).add(rt.mul(91)))));
-  const interior = mix(mix(luzT, genero, step(0.35, fract(ctB.mul(1.6).add(0.3))).mul(0.55)), vec3(0.08, 0.07, 0.06), estante);
-  const reflejoT = smoothstep(0.2, 0.9, fract(xu.mul(0.35).add(ct.mul(0.25)).add(rt))).mul(0.18);
-  const escaparate = mix(vec3(0.06, 0.06, 0.07), interior.mul(0.85).add(reflejoT), dentroT);
+  // interior en penumbra: pared del fondo, dos baldas con algo de género y luz cálida desde arriba
+  const luzT = mix(vec3(0.05, 0.045, 0.04), vec3(0.3, 0.25, 0.19), smoothstep(altoT.mul(-0.5), altoT.mul(0.5), ctB));
+  const balda = cajaS(fract(ctB.div(0.75).add(0.5)).sub(0.5), float(0.02)).mul(step(ctB, altoT.mul(0.2)));
+  const genero = mix(vec3(0.3, 0.16, 0.12), vec3(0.14, 0.24, 0.3), step(0.5, hash(floor(xtB.mul(4.1)).add(floor(ctB.div(0.75)).mul(7)).add(rt.mul(91)))));
+  const enGenero = step(0.5, fract(ctB.div(0.75).add(0.5))).mul(step(fract(ctB.div(0.75).add(0.5)), 0.78)).mul(step(ctB, altoT.mul(0.2))).mul(step(0.3, hash(floor(xtB.mul(4.1)).add(rt.mul(13)))));
+  const interior = mix(mix(luzT, genero, enGenero.mul(0.7)), vec3(0.04, 0.035, 0.03), balda);
+  // reflejo del cielo en el vidrio: suave, más claro arriba y cuanto más de lado se mira
+  const lado = float(1).sub(vn.div(Vc.length())).pow(2);
+  const reflejoT = mix(vec3(0.05, 0.055, 0.06), vec3(0.32, 0.36, 0.4), smoothstep(altoT.mul(-0.6), altoT.mul(0.6), ct)).mul(lado.mul(0.8).add(0.25));
+  const escaparate = mix(vec3(0.06, 0.06, 0.07), interior.add(reflejoT), dentroT);
   // Rótulo genérico sobre los comercios sin toldo (banda de color con «letras» claras).
   const yR = y.sub(Lm.x).sub(altoT.add(0.18));
   const enRotulo = REAL ? cajaS(xu, anchoT.mul(0.4)).mul(cajaS(yR, float(0.2))).mul(float(1).sub(toldo)).mul(float(1).sub(metal)).mul(enBaja).mul(hayV) : float(0);
   const colRot = mix(vec3(0.12, 0.2, 0.32), vec3(0.42, 0.1, 0.1), step(0.5, hash(rt.mul(53))));
-  const letras = cajaS(yR, float(0.07)).mul(step(0.35, fract(xu.mul(4.2)))).mul(cajaS(xu, anchoT.mul(0.3)));
+  const letras = borde(yR, float(0.2), 0.03).add(borde(xu, anchoT.mul(0.4), 0.03)).min(1).mul(cajaS(yR, float(0.23))).mul(cajaS(xu, anchoT.mul(0.4).add(0.03)));
 
   // Muro: color plano del edificio, zócalo más oscuro, imposta y cornisa claras con trazo.
   // En realista, el color del edificio algo menos saturado y con el estuco de Poly Haven encima.
@@ -243,10 +247,10 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
     muro = mix(muro, muro.mul(0.72), chorro.mul(vetas).mul(0.6));
     // desconchones: el enlucido caído deja ver el ladrillo
     const nd = mx_noise_float(vec3(sx.mul(0.55), y.mul(0.55), D.x.mul(31)));
-    const desc = smoothstep(0.5, 0.53, nd).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
+    const desc = smoothstep(0.6, 0.62, nd).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
     const ladrillo = mix(vec3(0.5, 0.3, 0.22), vec3(0.42, 0.36, 0.32), step(0.88, fract(y.div(0.075)))).mul(fract(sx.div(0.25).add(floor(y.div(0.075)).mul(0.5))).step(0.92).mul(0.3).add(0.7));
-    muro = mix(muro, ladrillo, desc);
-    const bordeDesc = smoothstep(0.47, 0.5, nd).sub(desc).max(0).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
+    muro = mix(muro, mix(muro, ladrillo, 0.75), desc);
+    const bordeDesc = smoothstep(0.585, 0.6, nd).sub(desc).max(0).mul(float(1).sub(hist)).mul(float(1).sub(step(y.sub(Lm.x), 0.9)));
     muro = mix(muro, muro.mul(0.8), bordeDesc.mul(0.6));
   }
   // sillares dibujados en los históricos
@@ -286,7 +290,7 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   color = mix(color, vec3(0.97, 0.96, 0.92), cruz.mul(float(1).sub(enPersianaB)));
   color = mix(color, REAL ? mix(escaparate, colTienda, metal) : colTienda, enTienda);
   color = mix(color, rayas, enToldo);
-  if (REAL) color = mix(mix(color, colRot, enRotulo), vec3(0.95, 0.93, 0.86), letras.mul(enRotulo));
+  if (REAL) color = mix(mix(color, colRot, enRotulo), vec3(0.75, 0.73, 0.68), letras.mul(step(0.5, hayV)).mul(float(1).sub(toldo)).mul(float(1).sub(metal)).mul(enBaja));
   const trazoG = ojival(xu, gy.add(0.32), wG.add(0.66), hG).mul(cabe).sub(ojival(xu, gy.add(0.25), wG.add(0.5), hG).mul(cabe)).max(0);
   const trazo = max(max(max(trazoV, trazoT), trazoC), trazoG);
   // El trazo de dibujo es negro; en realista, solo la sombra del hueco (jamba y alféizar).
@@ -336,8 +340,8 @@ export async function crearEdificios(zona, orto, excluir = () => false, sinColis
   // ---------- Balcones: losa de piedra y barandilla de forja (instanciados) ----------
   const grupo = new THREE.Group();
   grupo.add(muros, tejados);
-  if (balcones.length) grupo.add(...crearBalcones(balcones));
-  if (REAL) grupo.add(...crearRelieves(huecos, cornisas));
+  if (balcones.length) grupo.add(...(REAL ? crearBalconesReal(balcones) : crearBalcones(balcones)));
+  if (REAL) grupo.add(...crearRelieves(huecos, cornisas), ...crearAlicantinas(huecos));
   console.log(`[Reina] ${dibujar.length} volúmenes, ${idx.length / 6} fachadas, ${balcones.length} balcones`);
 
   // Colisiones: contornos de todos los edificios a pie de calle.
@@ -453,4 +457,107 @@ function crearRelieves(huecos, cornisas) {
     instancias(mezclarGeometrias([gC, gC2]), cs, mat, c => { v.set(c.x, c.y + 0.05, c.z); sc.set(c.largo, 1, 1); });
   }
   return lista;
+}
+
+// ---------- Balcones realistas: losa moldurada con ménsulas, barandilla de forja con pasamanos y macetas ----------
+function crearBalconesReal(lista) {
+  const { uv, float, step, fract, abs, max, min, vec2, length, smoothstep } = THREE.TSL;
+  const piedra = new THREE.MeshStandardNodeMaterial({ color: '#e7dfcc', roughness: 0.85 });
+  const hierro = new THREE.MeshStandardNodeMaterial({ color: '#17181b', roughness: 0.55, metalness: 0.6 });
+  // Losa (1 de ancho, se escala) con canto moldurado y dos ménsulas debajo.
+  const losa = new THREE.BoxGeometry(1, 0.1, 0.6); losa.translate(0, 0.07, 0.3);
+  const canto = new THREE.BoxGeometry(1.04, 0.05, 0.64); canto.translate(0, 0.0, 0.32);
+  const piezasL = [losa, canto];
+  for (const sx of [-0.38, 0.38]) { const m = new THREE.BoxGeometry(0.1, 0.28, 0.4); m.translate(sx, -0.16, 0.2); piezasL.push(m); const m2 = new THREE.BoxGeometry(0.1, 0.14, 0.2); m2.translate(sx, -0.33, 0.1); piezasL.push(m2); }
+  const gLosa = mezclarGeometrias(piezasL);
+  // Pasamanos y zócalo de la barandilla en geometría real.
+  const tubos = [];
+  const tubo = (w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); tubos.push(b); };
+  tubo(1.0, 0.045, 0.06, 0, 1.12, 0.55); tubo(1.0, 0.03, 0.03, 0, 0.16, 0.55);
+  for (const sx of [-0.5, 0.5]) { tubo(0.06, 0.045, 0.55, sx, 1.12, 0.28); tubo(0.03, 0.03, 0.55, sx, 0.16, 0.28); tubo(0.04, 0.98, 0.04, sx, 0.64, 0.55); }
+  const gTubos = mezclarGeometrias(tubos);
+  // Forja: barrotes y una greca de volutas arriba y abajo (recortada con alphaTest).
+  const frente = new THREE.PlaneGeometry(1, 0.96); frente.translate(0, 0.64, 0.55);
+  const izq = new THREE.PlaneGeometry(0.55, 0.96); izq.rotateY(Math.PI / 2); izq.translate(-0.5, 0.64, 0.28);
+  const der = izq.clone(); der.translate(1, 0, 0);
+  const gForja = mezclarGeometrias([frente, izq, der]);
+  const forja = new THREE.MeshStandardNodeMaterial({ color: '#17181b', roughness: 0.55, metalness: 0.6, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const fu = fract(uv().x.mul(9)), fv = uv().y;
+  const barrote = step(abs(fu.sub(0.5)), 0.07);
+  const banda = (c, a) => { // volutas: anillos en una banda horizontal
+    const q = vec2(fu.sub(0.5), fv.sub(c).mul(9 * 0.96 / 1)); const r = length(q);
+    return step(abs(r.sub(0.3)), 0.06).mul(step(abs(fv.sub(c)), a));
+  };
+  const tra = max(step(abs(fv.sub(0.86)), 0.012), step(abs(fv.sub(0.14)), 0.012));
+  forja.opacityNode = max(max(barrote, tra), max(banda(0.93, 0.07), banda(0.07, 0.07)));
+  void min; void smoothstep;
+  // Macetas en uno de cada cuatro balcones.
+  const gMaceta = new THREE.CylinderGeometry(0.13, 0.1, 0.22, 10); gMaceta.translate(0, 0.23, 0);
+  const gPlanta = new THREE.IcosahedronGeometry(0.2, 1); gPlanta.scale(1.2, 0.8, 1); gPlanta.translate(0, 0.46, 0);
+  const barro = new THREE.MeshStandardNodeMaterial({ color: '#b0563a', roughness: 0.9 });
+  const hojas = new THREE.MeshStandardNodeMaterial({ color: '#3f6b2a', roughness: 0.95, flatShading: true });
+
+  const n = lista.length;
+  const mL = new THREE.InstancedMesh(gLosa, piedra, n), mT = new THREE.InstancedMesh(gTubos, hierro, n), mF = new THREE.InstancedMesh(gForja, forja, n);
+  const conM = lista.filter((b, i) => hash01(i * 3.1 + b.x) < 0.28);
+  const mM = new THREE.InstancedMesh(gMaceta, barro, conM.length * 2), mP = new THREE.InstancedMesh(gPlanta, hojas, conM.length * 2);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), v = new THREE.Vector3(), o = new THREE.Vector3();
+  lista.forEach((b, i) => {
+    q.setFromEuler(e.set(0, b.ang, 0)); s.set(b.ancho, 1, 1); v.set(b.x, b.y, b.z);
+    m.compose(v, q, s); mL.setMatrixAt(i, m); mT.setMatrixAt(i, m); mF.setMatrixAt(i, m);
+  });
+  conM.forEach((b, i) => {
+    for (let k = 0; k < 2; k++) {
+      const lado = (k ? 1 : -1) * (b.ancho / 2 - 0.2);
+      o.set(lado, 0.12, 0.38).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.ang);
+      v.set(b.x + o.x, b.y + o.y, b.z + o.z); q.setFromEuler(e.set(0, b.ang + k, 0)); s.set(1, 1, 1);
+      m.compose(v, q, s); mM.setMatrixAt(i * 2 + k, m); mP.setMatrixAt(i * 2 + k, m);
+    }
+  });
+  const res = [mL, mT, mF, mM, mP];
+  for (const x of res) { x.castShadow = true; x.receiveShadow = true; x.computeBoundingSphere(); }
+  return res;
+}
+
+// ---------- Persianas alicantinas: lamas de madera enrolladas con cuerda, colgadas por fuera ----------
+// En los balcones, muchas se sacan por encima de la barandilla; en las ventanas cuelgan rectas.
+function crearAlicantinas(huecos) {
+  const { uv, float, step, fract, abs, max, mix, vec3 } = THREE.TSL;
+  const elegidas = huecos.filter(h => !h.hist && h.semilla < 0.6);
+  if (!elegidas.length) return [];
+  const gP = new THREE.PlaneGeometry(1, 1); gP.translate(0, -0.5, 0);
+  const gR = new THREE.CylinderGeometry(0.065, 0.065, 1, 12); gR.rotateZ(Math.PI / 2);
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const v = uv().y, u = uv().x;
+  const lama = fract(v.mul(46));
+  const hueco = step(0.86, lama);                                      // rendija entre lamas
+  const cuerda = max(step(abs(u.sub(0.18)), 0.008), step(abs(u.sub(0.82)), 0.008));
+  const tono = mix(float(0.72), float(1), lama.mul(0.8));              // canto de cada lama más oscuro
+  mat.opacityNode = max(float(1).sub(hueco), cuerda);
+  mat.colorNode = vec3(tono);   // el color de cada instancia lo multiplica el propio motor
+  const matR = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
+  const n = elegidas.length;
+  const mP = new THREE.InstancedMesh(gP, mat, n), mR = new THREE.InstancedMesh(gR, matR, n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), s = new THREE.Vector3(), p = new THREE.Vector3(), o = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  elegidas.forEach((h, i) => {
+    const r = h.semilla / 0.6;                         // 0..1, propio de cada ventana
+    const balcon = !h.alfeizar;
+    const fuera = balcon && r < 0.55;                   // sacada por encima de la barandilla
+    const largo = fuera ? h.alto + 0.35 : h.alto * (0.3 + 0.7 * ((r * 7.3) % 1));
+    const tilt = fuera ? -Math.asin(Math.min(0.62, 0.5 / largo)) : -0.02;
+    const top = h.y + h.alto + 0.04;
+    o.set(0, 0, 0.09).applyAxisAngle(Y, h.ang);
+    p.set(h.x + o.x, top, h.z + o.z); e.set(tilt, h.ang, 0); q.setFromEuler(e); s.set(h.ancho + 0.14, largo, 1);
+    m.compose(p, q, s); mP.setMatrixAt(i, m);
+    o.set(0, 0, 0.12).applyAxisAngle(Y, h.ang);
+    p.set(h.x + o.x, top + 0.04, h.z + o.z); e.set(0, h.ang, 0); q.setFromEuler(e); s.set(h.ancho + 0.14, 1, 1);
+    m.compose(p, q, s); mR.setMatrixAt(i, m);
+    // Madera: verde valenciano o madera natural, algo descolorida por el sol.
+    c.copy(h.color).lerp(new THREE.Color('#b9a27e'), 0.25 + 0.2 * ((r * 3.7) % 1));
+    mP.setColorAt(i, c); mR.setColorAt(i, c.multiplyScalar(0.85));
+  });
+  const res = [mP, mR];
+  for (const x of res) { x.castShadow = true; x.receiveShadow = true; x.computeBoundingSphere(); }
+  return res;
 }
