@@ -12,6 +12,8 @@ import { crearMonumentos, excluidoDibujo as exD1, excluidoColision as exC1 } fro
 import { crearMonumentos2, excluidoDibujo2, excluidoColision2, poligonosMonumento2 } from './monumentos2.js';
 import { crearLocales } from './locales.js';
 import { crearExteriores } from './exteriores.js';
+import { Clientela } from './clientela.js';
+import { retratos } from './realista.js';
 import { Tiendas } from './tienda.js';
 import { Mapa } from './mapa.js';
 import { Gente } from './personajes.js';
@@ -190,6 +192,9 @@ async function arrancar() {
     naranjas = new Naranjas(escena, zona, libre, { aviso: t => { tiendas.brindis(t); $('naranjas').textContent = `🍊 ${naranjas.cogidas} de ${naranjas.total}`; } });
     $('naranjas').hidden = false; $('naranjas').textContent = `🍊 0 de ${naranjas.total}`; $('minimapa').style.top = '112px';
   }
+  // Clientes sentados en las terrazas cercanas.
+  if (REAL) loc.retratar(renderer, retratos).catch(e => console.warn('retratos', e));
+  const clientela = REAL && ext.items ? new Clientela(escena, ext.items.silla, { max: calidad === 'alta' ? 14 : calidad === 'media' ? 8 : 4 }) : null;
   const trafico = REAL ? new Trafico(escena, zona, jugador, renderer, { n: calidad === 'alta' ? 16 : calidad === 'media' ? 10 : 6, aviso: t => tiendas.brindis(t) }) : null;
   if (google && trafico) for (const c of trafico.coches) recortarCerca(c.obj);
   mapa.puntos = () => [...(misiones ? misiones.puntos() : []), ...(naranjas ? naranjas.puntos() : [])];
@@ -318,6 +323,7 @@ async function arrancar() {
     gente.actualizar(dt, jugador);
     misiones?.actualizar(dt, jugador);
     naranjas?.actualizar(dt, jugador.pos);
+    clientela?.actualizar(dt, jugador.pos.x, jugador.pos.z);
     tiendas.actualizar(dt);
     mapa.actualizar(dt);
     // La caja de sombras sigue al jugador (encajada a la rejilla de texeles para que no «tiemble»).
@@ -332,7 +338,7 @@ async function arrancar() {
   });
 
   addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  window.REINA = { exteriores: ext, renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, google, locales: loc.lista, listo: true };
+  window.REINA = { exteriores: ext, clientela, renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, google, locales: loc.lista, listo: true };
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).

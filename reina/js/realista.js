@@ -74,9 +74,45 @@ export async function persona(nombre, sexo = /Female|Chef_Female/.test(nombre) ?
       if (actual) actual.crossFadeTo(a, fundido, false);
       actual = a;
     },
-    actualizar(dt) { mezcla.update(dt); },
+    postura: null,
+    actualizar(dt) { mezcla.update(dt); if (p.postura) p.postura(p); },
+    hueso(n) { return (p._huesos ||= (() => { const m = {}; cuerpo.traverse(o => { if (o.isBone) m[o.name] = o; }); return m; })())[n]; },
   };
   p.poner('quieto', 0);
   acciones.quieto.time = Math.random() * 6;
   return p;
+}
+
+// Postura sentada (no hay animación grabada): tras la animación de cada fotograma se doblan caderas, rodillas
+// y tobillos con los ejes del esqueleto Biped. La parte de arriba sigue con su animación (hablar, quieto…).
+const _qz = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
+export function sentar(p, { cadera = 1, rodilla = -1, tobillo = 0.15, abrir = 0.08 } = {}) {
+  const giro = (n, ang) => { const b = p.hueso(n) || p.hueso(n.replace(/ /g, '_')); if (b) b.quaternion.multiply(_qz.setFromAxisAngle(_Z, ang)); };
+  p.postura = () => {
+    giro('Bip01 L Thigh', cadera * Math.PI / 2); giro('Bip01 R Thigh', cadera * Math.PI / 2);
+    giro('Bip01 L Calf', rodilla * Math.PI / 2); giro('Bip01 R Calf', rodilla * Math.PI / 2);
+    giro('Bip01 L Foot', tobillo); giro('Bip01 R Foot', tobillo);
+    void abrir;
+  };
+}
+
+// Retratos para los dependientes de las tiendas: se fotografían de frente varias personas (fondo transparente)
+// en una sola textura, que el interior simulado de los locales dibuja detrás del mostrador.
+export async function retratos(renderer, nombres = ['c_Male_Adult_06', 'c_Female_Adult_05', 'c_Male_Adult_10', 'c_Female_Adult_13']) {
+  const n = nombres.length, AN = 0.9, AL = 2.0;
+  const esc = new THREE.Scene();
+  esc.add(new THREE.AmbientLight('#fff4e6', 1.5));
+  const luz = new THREE.DirectionalLight('#fffaf0', 2.2); luz.position.set(0.6, 2.5, 3); esc.add(luz);
+  const ps = await Promise.all(nombres.map(x => persona(x)));
+  ps.forEach((p, i) => {
+    p.poner(i % 2 ? 'hablar' : 'quieto', 0); p.actualizar(0.4 + i * 0.7);
+    p.obj.position.set(AN * (i + 0.5), 0, 0); esc.add(p.obj);
+  });
+  const cam = new THREE.OrthographicCamera(0, AN * n, AL, 0, 0.1, 20); cam.position.set(0, 0, 5);
+  const rt = new THREE.RenderTarget(256 * n, 568, { colorSpace: THREE.LinearSRGBColorSpace });
+  const cc = new THREE.Color(); renderer.getClearColor(cc); const ca = renderer.getClearAlpha();
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rt); renderer.render(esc, cam); renderer.setRenderTarget(null);
+  renderer.setClearColor(cc, ca);
+  return { textura: rt.texture, n };
 }

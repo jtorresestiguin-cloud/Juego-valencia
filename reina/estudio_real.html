@@ -2,7 +2,7 @@
 <style>body{margin:0;overflow:hidden;background:#9cc8e8}</style></head><body>
 <script type="module">
 import * as THREE from './lib/three.js';
-import { persona, GENTE } from './js/realista.js';
+import { persona, GENTE, sentar } from './js/realista.js';
 const q = new URLSearchParams(location.search);
 const r = new THREE.WebGPURenderer({ antialias: true, forceWebGL: !q.has('webgpu') }); await r.init(); r.setSize(innerWidth, innerHeight); r.setPixelRatio(devicePixelRatio);
 r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
@@ -17,7 +17,9 @@ const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 200);
 const lista = (q.get('lista') || 'Male_Adult_08,Chef_Female_01,Male_Adult_01,Female_Adult_09').split(',').map(s => s === 'todos' ? [...GENTE.hombres, ...GENTE.mujeres] : [s]).flat();
 const clip = q.get('clip') || 'quieto';
 const ps = await Promise.all(lista.map(n => persona(n)));
-ps.forEach((p, i) => { p.obj.position.x = (i - (ps.length - 1) / 2) * 0.9; p.obj.rotation.y = +(q.get('giro') || 0); p.poner(clip, 0); esc.add(p.obj); });
+ps.forEach((p, i) => { if (q.has('sentar')) { sentar(p); p.obj.position.y = -(+q.get('sentar') || 0.45);
+    const silla = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), new THREE.MeshStandardMaterial({ color: '#888' })); silla.position.set((i - (ps.length - 1) / 2) * 0.9 - 0.05, 0.225, 0); esc.add(silla); }
+  p.obj.position.x = (i - (ps.length - 1) / 2) * 0.9; p.obj.rotation.y = +(q.get('giro') || 0); p.poner(clip, 0); esc.add(p.obj); });
 if (q.has('coche')) {
   const { crearCoche, entornoCielo } = await import('./js/coches.js');
   esc.environment = await new THREE.HDRLoader().loadAsync('texturas/cielo/cielo_2k.hdr'); esc.environment.mapping = THREE.EquirectangularReflectionMapping; esc.environmentIntensity = 0.5;

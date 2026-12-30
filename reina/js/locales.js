@@ -170,7 +170,9 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
     const b = new THREE.BoxGeometry(w, h, d);
     b.translate(sx, y, sz); b.rotateY(Math.atan2(l.nx, l.nz)); b.translate(l.x, 0, l.z); lista.push(b);
   };
-  const celdaI = [], locI = [], mostrI = [];
+  const celdaI = [], locI = [], mostrI = [], depI = [];
+  const texVacia = new THREE.DataTexture(new Uint8Array(4), 1, 1); texVacia.needsUpdate = true;
+  let depNodo = null; const volteo = THREE.TSL.uniform(0);
   const posI = [], uvI = [];
   for (const l of lista) {
     const i = tipos.indexOf(l.grupo), u0 = (i % cols) / cols, v1 = 1 - Math.floor(i / cols) / filas;
@@ -184,6 +186,8 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
     const gc = new THREE.Color((GRUPOS[l.grupo] || GRUPOS.tienda).color), sinM = ['moda', 'libreria', 'hogar', 'bici', 'cajero'].includes(l.grupo);
     const mx = (esp ? 1 : -1) * 0.5;
     for (let k = 0; k < 6; k++) mostrI.push(sinM ? 1 : gc.r, sinM ? 1 : gc.g, sinM ? 1 : gc.b, mx);
+    const hd = hash(l.nombre + l.x.toFixed(1));
+    for (let k = 0; k < 6; k++) depI.push(!sinM && hd % 10 < 7 ? (hd >>> 4) % 4 : -1);
     if (REAL) {
       // jambas, dintel, montante central, umbral de piedra y caja del rótulo
       for (const sx of [-1, 1]) pieza(marcos, l, 0.09, h + 0.06, 0.12, sx * (w / 2 + 0.04), h / 2 + 0.03, 0.08);
@@ -224,6 +228,7 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
       mI.geometry.setAttribute('celda', new THREE.Float32BufferAttribute(g6(celdaI.filter((_, i) => i % 6 < 4), 4), 4));
       mI.geometry.setAttribute('loc', new THREE.Float32BufferAttribute(locI, 2));
       mI.geometry.setAttribute('mostr', new THREE.Float32BufferAttribute(mostrI, 4));
+      mI.geometry.setAttribute('dep', new THREE.Float32BufferAttribute(depI, 1));
       const C = T.attribute('celda', 'vec4'), Lc = T.attribute('loc', 'vec2'), Mo = T.attribute('mostr', 'vec4'), N = T.attribute('normal', 'vec3');
       const V = T.cameraPosition.sub(T.positionWorld);
       // rayo en coordenadas del local: x a la derecha, y arriba, z hacia dentro
@@ -258,6 +263,14 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
       const t1 = bmin.sub(o).div(d), t2 = bmax.sub(o).div(d);
       const tn3 = T.min(t1, t2), tf3 = T.max(t1, t2);
       const tn = T.max(tn3.x, T.max(tn3.y, tn3.z)), tf = T.min(tf3.x, T.min(tf3.y, tf3.z));
+      // dependiente detrás del mostrador: retrato de frente en un plano a 3,05 m (textura con transparencia)
+      const Dp = T.attribute('dep', 'float');
+      const tP = T.float(3.05).div(dz), cxP = Mo.w.sub(0.4);
+      const uP = x0.add(dx.mul(tP)).sub(cxP).div(0.9).add(0.5), vP = y0.add(dy.mul(tP)).div(2.0);
+      const dentroP = T.step(0, uP).mul(T.step(uP, 1)).mul(T.step(0, vP)).mul(T.step(vP, 1)).mul(T.step(0, Dp));
+      const nodoDep = T.texture(texVacia, T.vec2(Dp.max(0).add(uP.clamp(0, 1)).div(4), T.mix(vP.clamp(0, 1), T.float(1).sub(vP.clamp(0, 1)), volteo)));
+      depNodo = nodoDep;
+      col = T.mix(col, nodoDep.rgb.mul(0.95), T.step(0.5, nodoDep.a).mul(dentroP));
       const golpe = T.step(tn, tf).mul(T.step(0, tn)).mul(T.step(tn, tm)).mul(T.step(0.5, T.abs(Mo.w).add(1))).mul(T.step(Mo.x.add(Mo.y).add(Mo.z), 2.99));
       const arriba = T.step(T.max(tn3.x, tn3.z), tn3.y);
       const colM = T.mix(T.vec3(Mo.x, Mo.y, Mo.z).mul(0.55), T.vec3(0.82, 0.8, 0.76), arriba);
@@ -282,7 +295,9 @@ export function crearLocales(zona, poligonos, puestos = [], excluirPunto = () =>
     a.c = null;
   }
   console.log(`[Reina] ${lista.length} locales abiertos en fachada y ${puestos2.length} puestos del Mercat`);
-  return { grupo, lista: todos };
+  // Cuando el renderizador está listo, se fotografían los dependientes y se ponen tras los mostradores.
+  const retratar = async (renderer, retratos) => { if (!depNodo) return; const r = await retratos(renderer); volteo.value = renderer.backend?.isWebGLBackend ? 1 : 0; depNodo.value = r.textura; };
+  return { grupo, lista: todos, retratar };
 }
 
 // Rótulo: placa de color con borde oscuro y el nombre en blanco con trazo.
