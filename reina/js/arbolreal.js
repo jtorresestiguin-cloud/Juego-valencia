@@ -98,11 +98,91 @@ export function matHojasReal(tinteA, tinteB) {
 }
 
 // Corteza: textura de Poly Haven repetida a lo largo del tronco.
-export function matCorteza(nombre, media, rep = [2, 3]) {
+export function matCorteza(nombre, media, rep = [2, 3], tono = [0.9, 0.9, 0.9]) {
   const d = texturaPH(nombre), n = texturaPH(nombre, 'nor_gl');
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   const u = uv().mul(vec2(...rep));
-  m.colorNode = texture(d, u).rgb.mul(0.9);
+  m.colorNode = texture(d, u).rgb.mul(vec3(...tono));
   m.normalNode = normalMap(texture(n, u), vec2(1, 1));
+  return m;
+}
+
+// ---------- Palmera datilera: hojas pinnadas en arco (cintas plegadas en V) y hojas secas colgando ----------
+let atlasPalma = null;
+function texturaPalma() {
+  if (atlasPalma) return atlasPalma;
+  const W = 256, H = 1024, c = document.createElement('canvas'); c.width = W * 2; c.height = H;
+  const x = c.getContext('2d'), r = azar(17);
+  const hoja = (ox, seca) => {
+    const cx = ox + W / 2;
+    // foliolos: finos, inclinados hacia la punta, más cortos al principio y al final
+    for (let y = H * 0.06; y < H * 0.98; y += 5 + r() * 3) {
+      const t = y / H, largo = W * 0.48 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)) * (0.85 + r() * 0.25);
+      for (const s of [-1, 1]) {
+        const ang = s * (0.45 + r() * 0.2), ex = cx + Math.sin(ang) * largo, ey = y - Math.cos(Math.abs(ang)) * largo * 0.55;
+        const h = seca ? 30 + r() * 10 : 80 + r() * 25, sat = seca ? 35 + r() * 15 : 30 + r() * 25, l = seca ? 30 + r() * 18 : 18 + r() * 14 + t * 6;
+        x.strokeStyle = `hsl(${h},${sat}%,${l}%)`; x.lineWidth = 3.2 + r() * 1.5; x.lineCap = 'round';
+        x.beginPath(); x.moveTo(cx, y); x.quadraticCurveTo((cx + ex) / 2, (y + ey) / 2 - 6, ex, ey); x.stroke();
+      }
+    }
+    // nervio central
+    const g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, seca ? '#8a6a3c' : '#9a8f52'); g.addColorStop(1, seca ? '#6a5030' : '#5f7030');
+    x.strokeStyle = g; x.lineWidth = 7; x.beginPath(); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke();
+  };
+  hoja(0, false); hoja(W, true);
+  atlasPalma = new THREE.CanvasTexture(c);
+  atlasPalma.colorSpace = THREE.SRGBColorSpace; atlasPalma.anisotropy = 8;
+  return atlasPalma;
+}
+
+// Penacho unitario: base en el origen, sale de lo alto del tronco.
+export function geoPalmaReal(semilla = 99) {
+  const r = azar(semilla), pos = [], nor = [], uvs = [], idx = [];
+  const hojaG = (yaw, subida, largo, ancho, seca) => {
+    const N = 14, base = pos.length / 3, u0 = seca ? 0.5 : 0;
+    const caida = seca ? 2.6 : 1.5 + r() * 0.5, giro = (r() - 0.5) * 0.4;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, ang = subida - t * t * caida;           // arco: sube y se vence hacia la punta
+      // posición del nervio (integrando el ángulo a lo largo)
+      let px = 0, py = 0;
+      for (let k = 0; k < i; k++) { const tk = (k + 0.5) / N, ak = subida - tk * tk * caida; px += Math.cos(ak) * largo / N; py += Math.sin(ak) * largo / N; }
+      const w = ancho * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95)), v = 0.22 * w; // plegado en V
+      const tw = giro * t;
+      for (const s of [-1, 0, 1]) {
+        const lat = s * w, alto = Math.abs(s) * v;
+        // en coordenadas de la hoja: x adelante, y arriba, z lateral
+        const hx = px - Math.sin(ang) * alto, hy = py + Math.cos(ang) * alto, hz = lat * Math.cos(tw);
+        pos.push(hx * cy + hz * sy, hy + lat * Math.sin(tw) * 0.3, -hx * sy + hz * cy);
+        const nx = -Math.sin(ang), ny = Math.cos(ang);
+        nor.push(nx * cy, ny, -nx * sy);
+        uvs.push(u0 + (s + 1) * 0.25, t);
+      }
+    }
+    for (let i = 0; i < N; i++) for (let s = 0; s < 2; s++) {
+      const a = base + i * 3 + s, b = a + 1, c = a + 3, d = a + 4;
+      idx.push(a, c, b, b, c, d);
+    }
+  };
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const capa = i / n;   // las primeras, más erguidas (centro); las últimas, más abiertas
+    hojaG(i * 2.399 + r() * 0.3, 1.25 - capa * 1.1 + (r() - 0.5) * 0.2, 3.4 + r() * 1.0, 0.55 + r() * 0.15, false);
+  }
+  for (let i = 0; i < 7; i++) hojaG(r() * 6.28, -0.6 - r() * 0.5, 2.6 + r() * 0.6, 0.4, true); // secas, colgando
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
+}
+export function matPalmaReal() {
+  const t = texturaPalma();
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, roughness: 0.7, metalness: 0 });
+  const c = texture(t, uv());
+  m.colorNode = c.rgb.mul(mix(vec3(0.9, 0.95, 0.85), vec3(1.1, 1.08, 0.95), hash(instanceIndex.add(9))));
+  m.opacityNode = c.a;
   return m;
 }

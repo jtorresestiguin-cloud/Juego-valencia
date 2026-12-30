@@ -2,7 +2,7 @@
 // copas de «bolas» redondeadas con sombreado de 3 tonos, naranjos con naranjas, palmeras de hojas planas.
 import * as THREE from '../lib/three.js';
 import { azar, mezclarGeometrias, toon, esRealista } from './util.js';
-import { geoCopaReal, matHojasReal, matCorteza } from './arbolreal.js';
+import { geoCopaReal, matHojasReal, matCorteza, geoPalmaReal, matPalmaReal } from './arbolreal.js';
 
 const { vec3, mix, hash, instanceIndex, positionLocal, step, fract } = THREE.TSL;
 
@@ -76,9 +76,9 @@ export async function crearVegetacion(zona, enEdificio) {
   const matNaranjo = REAL ? matHojasReal([0.85, 0.9, 0.85], [1.05, 1.05, 1.0]) : toon(mix(vec3(0.16, 0.48, 0.16), vec3(0.24, 0.56, 0.18), hash(instanceIndex)));
   const matNaranja = toon('#ff9f1c');
   const matTronco = REAL ? matCorteza('bark_brown_02', null, [1.5, 2]) : toon('#8a5a3b');
-  const matPalma = toon(mix(vec3(0.3, 0.62, 0.22), vec3(0.45, 0.7, 0.26), hash(instanceIndex.add(9))), { side: THREE.DoubleSide });
+  const matPalma = REAL ? matPalmaReal() : toon(mix(vec3(0.3, 0.62, 0.22), vec3(0.45, 0.7, 0.26), hash(instanceIndex.add(9))), { side: THREE.DoubleSide });
   // Estípite con los anillos de las hojas caídas dibujados.
-  const matEstipe = REAL ? matCorteza('palm_tree_bark', null, [1, 4]) : toon(mix(vec3(0.55, 0.4, 0.27), vec3(0.68, 0.52, 0.34), step(0.5, fract(positionLocal.y.mul(10)))));
+  const matEstipe = REAL ? matCorteza('palm_tree_bark', null, [1, 4], [0.55, 0.47, 0.38]) : toon(mix(vec3(0.55, 0.4, 0.27), vec3(0.68, 0.52, 0.34), step(0.5, fract(positionLocal.y.mul(10)))));
 
   const frondosas = [], naranjos = [], palmeras = [];
   for (const [tipo, alto, copa, x, z] of zona.arboles) {
@@ -118,8 +118,10 @@ export async function crearVegetacion(zona, enEdificio) {
   arboles(frondosas, matHoja, false);
   arboles(naranjos, matNaranjo, true);
 
-  const estipe = new THREE.CylinderGeometry(0.22, 0.3, 1, 9, 1); estipe.translate(0, 0.5, 0);
-  const penacho = geoPenacho();
+  // Realista: tronco grueso de datilera con un ensanche (la «piña») bajo las hojas.
+  const estipe = REAL ? new THREE.LatheGeometry([[0, 0], [0.4, 0], [0.36, 0.08], [0.32, 0.5], [0.3, 0.92], [0.42, 0.98], [0.3, 1.03], [0, 1.03]].map(([a, b]) => new THREE.Vector2(a, b)), 14) : new THREE.CylinderGeometry(0.22, 0.3, 1, 9, 1);
+  if (!REAL) estipe.translate(0, 0.5, 0);
+  const penacho = REAL ? geoPalmaReal() : geoPenacho();
   const mE = new THREE.InstancedMesh(estipe, matEstipe, palmeras.length);
   const mP = new THREE.InstancedMesh(penacho, matPalma, palmeras.length);
   palmeras.forEach((a, i) => {

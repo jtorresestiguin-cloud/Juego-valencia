@@ -156,7 +156,8 @@ async function arrancar() {
 
   // Misiones y gente: paseantes por las calles reales, vendedores del Mercat y personajes con encargos.
   progreso('Paseantes y vendedores', 0.86);
-  const misiones = new Misiones(escena, tiendas, buscarLibre);
+  // Misiones desactivadas de momento (?misiones para recuperarlas: Pepa, Hans y Lola con sus encargos).
+  const misiones = params.has('misiones') ? new Misiones(escena, tiendas, buscarLibre) : null;
   // Personajes: dibujos 2D por defecto; ?3d para el muñeco de Blender, ?piezas para las figuras simples.
   const usar2d = !REAL && !params.has('3d') && !params.has('piezas');
   const nGente = (calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40);
@@ -164,7 +165,7 @@ async function arrancar() {
     .catch(e => { console.warn('Personaje de Blender no disponible:', e); return null; });
   const dibujo = usar2d ? crearGente2D(nGente + mon2.puestos.length * 2 + 10, params.has('amarillo') ? 'amarillo' : 'familia') : null;
   const real = REAL ? new GenteReal(escena, { max: calidad === 'alta' ? 28 : calidad === 'media' ? 16 : 8 }) : null;
-  const gente = new Gente(escena, zona, { modelo, dibujo, real, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones.especiales() });
+  const gente = new Gente(escena, zona, { modelo, dibujo, real, paseantes: calidad === 'alta' ? 110 : calidad === 'media' ? 70 : 40, puestos: mon2.puestos, especiales: misiones ? misiones.especiales() : [] });
   // Jugador visible en tercera persona y naranjas que recoger.
   let naranjas = null;
   if (REAL) {
@@ -174,7 +175,7 @@ async function arrancar() {
     $('naranjas').hidden = false; $('naranjas').textContent = `🍊 0 de ${naranjas.total}`; $('minimapa').style.top = '112px';
   }
   const trafico = REAL ? new Trafico(escena, zona, jugador, renderer, { n: calidad === 'alta' ? 16 : calidad === 'media' ? 10 : 6, aviso: t => tiendas.brindis(t) }) : null;
-  mapa.puntos = () => [...misiones.puntos(), ...(naranjas ? naranjas.puntos() : [])];
+  mapa.puntos = () => [...(misiones ? misiones.puntos() : []), ...(naranjas ? naranjas.puntos() : [])];
 
   progreso('Compilando sombreadores', 0.9);
   jugador.actualizar(0);
@@ -297,7 +298,7 @@ async function arrancar() {
     if (trafico) { trafico.actualizar(dt); trafico.camara(dt); }
     gente.camara = camara; gente.altoPantalla = renderer.domElement.height;
     gente.actualizar(dt, jugador);
-    misiones.actualizar(dt, jugador);
+    misiones?.actualizar(dt, jugador);
     naranjas?.actualizar(dt, jugador.pos);
     tiendas.actualizar(dt);
     mapa.actualizar(dt);
