@@ -21,6 +21,7 @@ import { persona } from './realista.js';
 import { GenteReal } from './gentereal.js';
 import { Naranjas } from './naranjas.js';
 import { Trafico } from './coches.js';
+import { crearGoogle, recortarCerca } from './fotoreal.js';
 
 const excluidoDibujo = b => exD1(b) || excluidoDibujo2(b);
 const excluidoColision = b => exC1(b) || excluidoColision2(b);
@@ -144,6 +145,17 @@ async function arrancar() {
   if (params.has('pitch')) jugador.pitch = +params.get('pitch');
   if (params.get('modo') === 'dron') { jugador.cambiarModo(); if (params.has('dist')) jugador.dron.dist = +params.get('dist'); }
 
+  // Ciudad fotorreal de Google a lo lejos (si hay clave de Cesium ion: ?ion=<token>, se recuerda en este navegador).
+  if (params.get('ion')) localStorage.setItem('cesium', params.get('ion'));
+  const ion = localStorage.getItem('cesium'), gk = params.get('gk');
+  let google = null;
+  if (REAL && (ion || gk) && !params.has('singoogle')) {
+    google = crearGoogle(escena, zona, camara, renderer, { ion, gk });
+    if (params.has('radio')) google.radio = +params.get('radio');
+    for (const g of [suelo.malla, edif.grupo, mon.grupo, mon2.grupo, loc.grupo, veg.grupo, mob.grupo]) recortarCerca(g);
+    escena.fog = new THREE.Fog(0xb9cde3, 600, 2800);
+    $('creditosGoogle').hidden = false;
+  }
   const tiendas = new Tiendas(loc.lista, jugador);
   const buscarLibre = (x0, z0) => {
     for (let r = 0; r < 60; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) {
@@ -175,6 +187,7 @@ async function arrancar() {
     $('naranjas').hidden = false; $('naranjas').textContent = `🍊 0 de ${naranjas.total}`; $('minimapa').style.top = '112px';
   }
   const trafico = REAL ? new Trafico(escena, zona, jugador, renderer, { n: calidad === 'alta' ? 16 : calidad === 'media' ? 10 : 6, aviso: t => tiendas.brindis(t) }) : null;
+  if (google && trafico) for (const c of trafico.coches) recortarCerca(c.obj);
   mapa.puntos = () => [...(misiones ? misiones.puntos() : []), ...(naranjas ? naranjas.puntos() : [])];
 
   progreso('Compilando sombreadores', 0.9);
@@ -296,6 +309,7 @@ async function arrancar() {
     reloj.update(); const dt = Math.min(reloj.getDelta(), 0.05);
     jugador.actualizar(dt);
     if (trafico) { trafico.actualizar(dt); trafico.camara(dt); }
+    google?.actualizar(jugador.modo);
     gente.camara = camara; gente.altoPantalla = renderer.domElement.height;
     gente.actualizar(dt, jugador);
     misiones?.actualizar(dt, jugador);
@@ -310,11 +324,11 @@ async function arrancar() {
     sol.position.set(fx + dirSol.x * 300, dirSol.y * 300, fz + dirSol.z * 300);
     if (tuberia) tuberia.render(); else renderer.render(escena, camara);
     fpsN++; fpsT += dt;
-    if (fpsT > 0.5) { $('fps').textContent = `${Math.round(fpsN / fpsT)} fps`; fpsN = 0; fpsT = 0; lugar.textContent = nombreLugar(zona, jugador.pos); }
+    if (fpsT > 0.5) { $('fps').textContent = `${Math.round(fpsN / fpsT)} fps`; fpsN = 0; fpsT = 0; lugar.textContent = nombreLugar(zona, jugador.pos); if (google) $('creditosGoogle').textContent = google.creditos(); }
   });
 
   addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, locales: loc.lista, listo: true };
+  window.REINA = { renderer, escena, camara, jugador, zona, tiendas, mapa, gente, misiones, naranjas, trafico, google, locales: loc.lista, listo: true };
 }
 
 // Calle o plaza más cercana (de los nombres de OSM).
