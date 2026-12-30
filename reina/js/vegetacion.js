@@ -1,7 +1,8 @@
 // Árboles del inventario municipal (posición, tipo, altura y copa reales) en estilo de dibujo:
 // copas de «bolas» redondeadas con sombreado de 3 tonos, naranjos con naranjas, palmeras de hojas planas.
 import * as THREE from '../lib/three.js';
-import { azar, mezclarGeometrias, toon } from './util.js';
+import { azar, mezclarGeometrias, toon, esRealista } from './util.js';
+import { geoCopaReal, matHojasReal, matCorteza } from './arbolreal.js';
 
 const { vec3, mix, hash, instanceIndex, positionLocal, step, fract } = THREE.TSL;
 
@@ -70,13 +71,14 @@ function geoPenacho() {
 export async function crearVegetacion(zona, enEdificio) {
   // Variación de verde por árbol.
   const verde = mix(vec3(0.24, 0.6, 0.18), vec3(0.42, 0.74, 0.22), hash(instanceIndex.add(3)));
-  const matHoja = toon(verde);
-  const matNaranjo = toon(mix(vec3(0.16, 0.48, 0.16), vec3(0.24, 0.56, 0.18), hash(instanceIndex)));
+  const REAL = esRealista();
+  const matHoja = REAL ? matHojasReal([0.85, 0.95, 0.8], [1.15, 1.15, 0.95]) : toon(verde);
+  const matNaranjo = REAL ? matHojasReal([0.85, 0.9, 0.85], [1.05, 1.05, 1.0]) : toon(mix(vec3(0.16, 0.48, 0.16), vec3(0.24, 0.56, 0.18), hash(instanceIndex)));
   const matNaranja = toon('#ff9f1c');
-  const matTronco = toon('#8a5a3b');
+  const matTronco = REAL ? matCorteza('bark_brown_02', null, [1.5, 2]) : toon('#8a5a3b');
   const matPalma = toon(mix(vec3(0.3, 0.62, 0.22), vec3(0.45, 0.7, 0.26), hash(instanceIndex.add(9))), { side: THREE.DoubleSide });
   // Estípite con los anillos de las hojas caídas dibujados.
-  const matEstipe = toon(mix(vec3(0.55, 0.4, 0.27), vec3(0.68, 0.52, 0.34), step(0.5, fract(positionLocal.y.mul(10)))));
+  const matEstipe = REAL ? matCorteza('palm_tree_bark', null, [1, 4]) : toon(mix(vec3(0.55, 0.4, 0.27), vec3(0.68, 0.52, 0.34), step(0.5, fract(positionLocal.y.mul(10)))));
 
   const frondosas = [], naranjos = [], palmeras = [];
   for (const [tipo, alto, copa, x, z] of zona.arboles) {
@@ -90,7 +92,9 @@ export async function crearVegetacion(zona, enEdificio) {
   const tronco = geoTronco();
 
   function arboles(lista, matCopa, conNaranjas) {
-    const copas = [geoCopa(1), geoCopa(2), geoCopa(3)];
+    const celdas = conNaranjas ? [2] : [0, 1, 3];
+    const copas = REAL ? [geoCopaReal(1, celdas), geoCopaReal(2, celdas), geoCopaReal(3, celdas)] : [geoCopa(1), geoCopa(2), geoCopa(3)];
+    if (REAL) conNaranjas = false; // las naranjas ya van dibujadas en los ramilletes
     const mT = new THREE.InstancedMesh(tronco, matTronco, lista.length);
     const mC = copas.map(g => new THREE.InstancedMesh(g, matCopa, lista.length));
     const mN = conNaranjas ? new THREE.InstancedMesh(geoNaranjas(), matNaranja, lista.length) : null;
